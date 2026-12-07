@@ -4,16 +4,19 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "skills": "node scripts/build-skills.mjs",
-    "dev": "npm run skills && vite build && wrangler pages dev dist --port 8788",
+    "dev": "npm run prepare-server && vite build && wrangler pages dev dist --port 8788",
     "dev:ui": "vite",
-    "build": "npm run skills && vite build",
+    "build": "npm run prepare-server && vite build",
     "deploy": "npm run build && wrangler pages deploy dist --project-name animaskill-app",
     "render": "node render/render.mjs",
-    "studio": "remotion studio video/index.jsx"
+    "studio": "remotion studio video/index.jsx",
+    "prepare-server": "node scripts/build-skills.mjs && node scripts/build-lambda-client.mjs",
+    "lambda:deploy": "remotion lambda functions deploy --memory=2048 --disk=2048 --timeout=240",
+    "lambda:site": "remotion lambda sites create video/index.jsx --site-name=animaskill"
   },
   "dependencies": {
     "@fontsource/noto-sans-hebrew": "^5.3.1",
+    "@remotion/lambda-client": "^4.0.549",
     "@remotion/player": "^4.0.549",
     "@supabase/supabase-js": "^2.45.0",
     "react": "^18.3.1",
@@ -23,9 +26,11 @@
   "devDependencies": {
     "@remotion/bundler": "^4.0.549",
     "@remotion/cli": "^4.0.549",
+    "@remotion/lambda": "^4.0.549",
     "@remotion/renderer": "^4.0.549",
     "@vitejs/plugin-react": "^4.3.1",
+    "esbuild": "^0.25.12",
     "vite": "^5.4.0",
-    "wrangler": "^3.80.0"
+    "wrangler": "^4.171.1"
   }
 }

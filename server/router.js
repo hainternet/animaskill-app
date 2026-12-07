@@ -9,6 +9,7 @@
 import { makeDb, mockFile } from './db.js';
 import { currentUser } from './auth.js';
 import { writeScript, voiceTakes, designFrames } from './ai.js';
+import { startRender, checkRender } from './render.js';
 
 const AI_STAGES = ['script', 'voiceover', 'frames'];
 const KIND_FOR = { script: 'script', voiceover: 'voiceover', frames: 'frames' };
@@ -100,7 +101,18 @@ async function route(request, env) {
     if (!video || (!isAdmin && video.brand_id !== user.brand_id)) throw new HttpError(404, 'Video not found.');
     const brand = await db.get('brands', { id: video.brand_id });
 
-    if (!seg[2] && method === 'GET') return json(await videoDetail(db, video.id, isAdmin));
+    if (!seg[2] && method === 'GET') {
+      if (video.stage === 'animation') await advanceRender(env, db, video);
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+
+    if (seg[2] === 'render' && method === 'POST') {
+      if (!isAdmin) throw new HttpError(403, 'Admins only.');
+      if (video.stage !== 'animation') throw new HttpError(409, 'This video isn’t waiting for a render.');
+      const frames = await approvedOutput(db, video.id, 'frames');
+      await kickRender(env, db, video.id, frames.payload.spec);
+      return json(await videoDetail(db, video.id, true));
+    }
 
     if (seg[2] === 'approve' && method === 'POST') {
       const stage = video.stage;
@@ -126,6 +138,7 @@ async function route(request, env) {
       await db.update('items', { id: out.id }, { status: 'approved', payload });
       await db.insert('items', { video_id: video.id, kind: 'system', stage, author: 'system', payload: { text: approvedText(stage, payload) } });
       await db.update('videos', { id: video.id }, { stage: next });
+      if (next === 'animation') await kickRender(env, db, video.id, payload.spec);
       if (nextPayload) await db.insert('items', { video_id: video.id, kind: KIND_FOR[next], stage: next, status: outputStatus(brand), payload: outputPayload(brand, nextPayload) });
       return json(await videoDetail(db, video.id, isAdmin));
     }
@@ -255,6 +268,28 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefin
 
 // ---- helpers ----
 
+async function kickRender(env, db, videoId, spec) {
+  let render;
+  try { render = await startRender(env, spec, videoId); }
+  catch (e) { console.error(e); render = { status: 'failed', error: e.message }; }
+  await db.update('videos', { id: videoId }, { render });
+}
+
+// Called while someone is looking at a video in the animation stage: checks the render,
+// and delivers the MP4 to the customer as soon as it's done.
+async function advanceRender(env, db, video) {
+  if (video.render?.status !== 'rendering') return;
+  let render;
+  try { render = await checkRender(env, video.render); }
+  catch (e) { console.error(e); return; }
+  await db.update('videos', { id: video.id }, { render });
+  if (render.status === 'done') {
+    const frames = await approvedOutput(db, video.id, 'frames');
+    await db.insert('items', { video_id: video.id, kind: 'delivery', stage: 'done', author: 'system', payload: { url: render.url, spec: frames?.payload.spec, demo: !!render.demo } });
+    await db.update('videos', { id: video.id }, { stage: 'done' });
+  }
+}
+
 async function regenerate(env, db, brand, video, stage, current, feedback, overrideText) {
   if (stage === 'script') {
     const brief = (await db.select('items', { video_id: video.id, kind: 'message' }, { order: 'created_at', limit: 1 }))[0]?.payload.text || '';
@@ -285,7 +320,7 @@ function describeFeedback(text, frameNotes, payload) {
 function approvedText(stage, payload) {
   if (stage === 'script') return 'Script approved.';
   if (stage === 'voiceover') return `Voiceover approved: take ${payload.picked + 1}.`;
-  return 'Frames approved. Your designer is animating the video now.';
+  return 'Frames approved. Rendering your video now.';
 }
 
 async function latestOutput(db, videoId, stage) {

@@ -6,3 +6,5 @@ server/skills.generated.js
 *.log
 render/out
 render/public/
+server/vendor/remotion-lambda-client.js
+.env

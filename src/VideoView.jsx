@@ -29,7 +29,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!data?.waiting && data?.video.stage !== 'animation') return;
-    const t = setInterval(load, 5000);
+    const t = setInterval(load, data?.video.stage === 'animation' ? 3000 : 5000);
     return () => clearInterval(t);
   }, [data, load]);
   useEffect(() => {
@@ -124,10 +124,8 @@ export default function VideoView({ id, isAdmin, onChange }) {
         {busy && (isAdmin || !waiting) && (
           <div className="wait"><span className="dots"><span /><span /><span /></span>{BUSY_TEXT[busy] || 'Working on it…'}</div>
         )}
-        {stage === 'animation' && !isAdmin && (
-          <div className="wait">Your designer is animating the approved frames. The finished video will appear here.</div>
-        )}
-        {stage === 'animation' && isAdmin && <Deliver busy={busy} onDeliver={(url, note) => act('deliver', `/videos/${id}/deliver`, { url, note })} />}
+        {stage === 'animation' && <RenderStatus render={video.render} isAdmin={isAdmin} busy={busy} onRetry={() => act('render', `/videos/${id}/render`)} />}
+        {stage === 'animation' && isAdmin && video.render?.status === 'failed' && <Deliver busy={busy} onDeliver={(url, note) => act('deliver', `/videos/${id}/deliver`, { url, note })} />}
         {error && <div className="err">{error}</div>}
         <div ref={endRef} />
       </div>
@@ -168,7 +166,25 @@ const BUSY_TEXT = {
   regen: 'Regenerating the draft…',
   publish: 'Publishing…',
   deliver: 'Delivering…',
+  render: 'Starting the render…',
 };
+
+function RenderStatus({ render, isAdmin, busy, onRetry }) {
+  if (!render) return null;
+  if (render.status === 'failed') {
+    return isAdmin
+      ? <div className="card draft"><div className="draftbar"><span>The render failed: {render.error}</span><button className="btn sm" disabled={!!busy} onClick={onRetry}>Try again</button></div></div>
+      : <div className="wait">We hit a problem rendering your video. We’re on it, and you’ll find it here as soon as it’s ready.</div>;
+  }
+  const pct = Math.round((render.progress || 0) * 100);
+  return (
+    <div className="card" style={{ alignSelf: 'stretch' }}>
+      <span style={{ fontWeight: 600 }}>Rendering your video… {pct}%</span>
+      <div className="bar"><div style={{ width: `${Math.max(4, pct)}%`, transition: 'width 0.5s' }} /></div>
+      <span className="small">This usually takes a minute or two. You can leave this page; the video will be here when it’s done.</span>
+    </div>
+  );
+}
 
 function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame }) {
   const [showOld, setShowOld] = useState(false);
@@ -192,12 +208,21 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
     );
   }
 
+  if (it.kind === 'delivery' && !p.url && p.spec) {
+    return (
+      <div className="card">
+        <span style={{ fontWeight: 600 }}>Your video is ready 🎬</span>
+        <div style={{ width: 300, aspectRatio: '9 / 16', borderRadius: 12, overflow: 'hidden' }}><Player {...playerProps(p.spec)} controls style={{ width: '100%', height: '100%' }} /></div>
+        <span className="small">Demo mode: no render service is set up, so this plays the animation in the browser instead of an MP4 file.</span>
+      </div>
+    );
+  }
   if (it.kind === 'delivery') {
     return (
       <div className="card">
         <span style={{ fontWeight: 600 }}>Your video is ready 🎬</span>
         {/\.(mp4|webm|mov)(\?|$)/i.test(p.url)
-          ? <video src={p.url} controls style={{ width: 280, borderRadius: 12, background: '#000' }} />
+          ? <><video src={p.url} controls style={{ width: 300, borderRadius: 12, background: '#000' }} /><a href={p.url} className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>Download MP4</a></>
           : <a href={p.url} target="_blank" rel="noreferrer" className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>Open the video</a>}
         {p.note && <span className="small">{p.note}</span>}
       </div>
