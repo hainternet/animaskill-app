@@ -12,7 +12,7 @@ export function Queue({ queue }) {
   return (
     <div className="page">
       <h1 className="display" style={{ margin: 0, fontSize: 28 }}>Review queue</h1>
-      <p className="small" style={{ margin: 0 }}>AI drafts waiting for you. Customers only see a step after you publish it.</p>
+      <p className="small" style={{ margin: 0 }}>Drafts from brands you’ve set to review. Self-serve brands never appear here.</p>
       {queue.length === 0 ? (
         <div className="card"><span className="small">Nothing to review right now.</span></div>
       ) : (
@@ -37,7 +37,7 @@ export function Queue({ queue }) {
   );
 }
 
-const EMPTY = { name: '', initial: 'A', color: '#16193E', accent: '#F57F20', plan_videos: 4, included_rounds: 2, credits: 0, voice_id: '', skill_md: '' };
+const EMPTY = { name: '', initial: 'A', color: '#16193E', accent: '#F57F20', plan_videos: 4, included_rounds: 2, credits: 0, voice_id: '', skill_md: '', review_required: false };
 
 export function Brands({ brands, onChange }) {
   const [editing, setEditing] = useState(null);
@@ -70,6 +70,10 @@ export function Brands({ brands, onChange }) {
             <label className="field">Free change rounds per step<input type="number" min="0" {...f('included_rounds')} /></label>
             <label className="field">Extra credits<input type="number" min="0" {...f('credits')} /></label>
           </div>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14 }}>
+            <input type="checkbox" checked={!!editing.review_required} onChange={(e) => setEditing({ ...editing, review_required: e.target.checked })} />
+            Check this brand’s drafts before the customer sees them (off = fully self-serve)
+          </label>
           <label className="field">ElevenLabs voice ID<input {...f('voice_id')} placeholder="Leave empty to use mock audio" /></label>
           <label className="field">Brand motion skill (markdown)
             <textarea rows={16} {...f('skill_md')} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13 }} placeholder="Paste the brand's SKILL.md here" />

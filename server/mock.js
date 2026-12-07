@@ -19,6 +19,7 @@ export function seedMock(memory, env) {
     plan_videos: 4,
     included_rounds: 2,
     credits: 1,
+    review_required: false,
     created_at: new Date().toISOString(),
   };
   memory.brands.push(orens);

@@ -79,11 +79,11 @@ export default function VideoView({ id, isAdmin, onChange }) {
   if (isAdmin) {
     footnote = latest?.status === 'pending'
       ? 'Your message regenerates the draft. The customer sees nothing until you publish.'
-      : 'Changes you request here don’t use the customer’s rounds.';
+      : 'You’re viewing the customer’s video. Changes you request here don’t use their rounds.';
   } else if (AI.includes(stage)) {
     const left = brand.included_rounds - used;
     footnote = left > 0
-      ? `${STAGE_LABEL[stage]}: ${used} of ${brand.included_rounds} included change rounds used. A designer checks every step before it reaches you.`
+      ? `${STAGE_LABEL[stage]}: ${used} of ${brand.included_rounds} included change rounds used.`
       : `The included rounds for this step are used. Another change uses 1 credit (${brand.credits} left).`;
   }
 
@@ -116,7 +116,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
         ))}
         {waiting && !isAdmin && (
           <div className="wait"><span className="dots"><span /><span /><span /></span>
-            {busy ? 'Working on it…' : 'Your designer is checking this step. You’ll see it here as soon as it’s ready.'}
+            {busy ? 'Working on it…' : 'This step is being checked. You’ll see it here as soon as it’s ready.'}
           </div>
         )}
         {busy && (isAdmin || !waiting) && (
@@ -161,8 +161,8 @@ export default function VideoView({ id, isAdmin, onChange }) {
 }
 
 const BUSY_TEXT = {
-  approve: 'Approved. Preparing the next step…',
-  changes: 'Sending your changes…',
+  approve: 'Approved. Preparing the next step (this takes up to a minute)…',
+  changes: 'Working on your changes…',
   regen: 'Regenerating the draft…',
   publish: 'Publishing…',
   deliver: 'Delivering…',
@@ -220,7 +220,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
       <Output it={it} interactive={canAct} take={take} setTake={setTake} frameNotes={frameNotes} setOpenFrame={setOpenFrame} />
       {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
       {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
-      {isLatest && it.status === 'published' && isAdmin && <span className="small">Published. Waiting for the customer to approve or ask for changes.</span>}
+      {isLatest && it.status === 'published' && isAdmin && <span className="small">With the customer: waiting for them to approve or ask for changes.</span>}
     </div>
   );
 }

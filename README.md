@@ -1,15 +1,16 @@
 # Animaskill app (POC)
 
 The customer workspace for Animaskill: a customer pastes a script or brief, and the video moves through
-**script → voiceover → frames → animation**. The AI writes each step from the brand's motion skill,
-a designer (admin) reviews and publishes it, and the customer approves it or asks for changes.
+**script → voiceover → frames → animation**. The AI makes each step from the brand's motion skill,
+and the customer approves it or asks for changes, on their own.
 
 What's real in this POC:
 
 - **Script** - written by Claude from the brand's skill.
 - **Voiceover** - two ElevenLabs takes in the brand's voice, with word timings.
 - **Frames** - a 4 to 6 frame storyboard, designed by Claude as 1080×1920 HTML frames timed to the approved take.
-- **Designer in the loop** - every AI output is a draft until an admin publishes it. The admin can edit the script,
+- **Self-serve by default** - AI output goes straight to the customer. For a brand set to "check drafts first"
+  (in Brands), each output waits in your review queue until you publish it; there you can edit the script,
   fix the voice text (pronunciation) and regenerate, or regenerate any draft with an instruction.
 - **Change rounds** - each step includes `included_rounds` free change rounds per video (default 2).
   After that a change uses one of the brand's credits; with no credits, changes are blocked.
@@ -34,7 +35,7 @@ To use the real AI locally, copy `.dev.vars.example` to `.dev.vars` and add `ANT
 
 ## Set it up for real (Supabase + Cloudflare)
 
-1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`.
+1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql`.
    Under Authentication → URL configuration, set the site URL to your Pages address.
 2. **Add yourself and the first brand** (SQL editor):
    ```sql

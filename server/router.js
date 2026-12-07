@@ -1,8 +1,8 @@
 // The Animaskill API. Every request goes through handle().
 //
 // The flow for one video: script -> voiceover -> frames -> animation (manual) -> done.
-// At each AI stage the output is created as 'pending'. An admin reviews it and publishes it,
-// and only then does the customer see it and either approve it or ask for changes.
+// At each AI stage the output goes straight to the customer, who approves it or asks for changes.
+// A brand can be set to review_required: then each output starts as 'pending' and an admin publishes it first.
 // Each stage includes brand.included_rounds free change rounds; further rounds use a credit.
 // Changes an admin makes while reviewing never count.
 
@@ -91,7 +91,7 @@ async function route(request, env) {
     const draft = await writeScript(env, brand, { brief });
     const video = await db.insert('videos', { brand_id: brand.id, title: (body.title || draft.title || 'New video').slice(0, 80) });
     await db.insert('items', { video_id: video.id, kind: 'message', stage: 'script', author: isAdmin ? 'admin' : 'customer', payload: { text: brief } });
-    await db.insert('items', { video_id: video.id, kind: 'script', stage: 'script', status: 'pending', payload: draft });
+    await db.insert('items', { video_id: video.id, kind: 'script', stage: 'script', status: outputStatus(brand), payload: outputPayload(brand, draft) });
     return json(await videoDetail(db, video.id, isAdmin));
   }
 
@@ -125,7 +125,7 @@ async function route(request, env) {
       await db.update('items', { id: out.id }, { status: 'approved', payload });
       await db.insert('items', { video_id: video.id, kind: 'system', stage, author: 'system', payload: { text: approvedText(stage, payload) } });
       await db.update('videos', { id: video.id }, { stage: next });
-      if (nextPayload) await db.insert('items', { video_id: video.id, kind: KIND_FOR[next], stage: next, status: 'pending', payload: nextPayload });
+      if (nextPayload) await db.insert('items', { video_id: video.id, kind: KIND_FOR[next], stage: next, status: outputStatus(brand), payload: outputPayload(brand, nextPayload) });
       return json(await videoDetail(db, video.id, isAdmin));
     }
 
@@ -152,7 +152,7 @@ async function route(request, env) {
         video_id: video.id, kind: 'message', stage, author: isAdmin ? 'admin' : 'customer',
         payload: { text, frameNotes, round: used + 1, extra },
       });
-      await db.insert('items', { video_id: video.id, kind: KIND_FOR[stage], stage, status: 'pending', payload });
+      await db.insert('items', { video_id: video.id, kind: KIND_FOR[stage], stage, status: outputStatus(brand), payload: outputPayload(brand, payload) });
       if (!isAdmin) {
         await db.update('videos', { id: video.id }, { rounds: { ...video.rounds, [stage]: used + 1 } });
         if (extra) await db.update('brands', { id: brand.id }, { credits: brand.credits - 1 });
@@ -210,7 +210,7 @@ async function route(request, env) {
   if (path === '/admin/brands' && method === 'GET') {
     const brands = await db.select('brands', {}, { order: 'created_at' });
     const out = [];
-    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id });
+    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required });
     return json(out);
   }
   if (path === '/admin/brands' && method === 'POST') {
@@ -237,7 +237,11 @@ async function route(request, env) {
   throw new HttpError(404, 'Not found.');
 }
 
-const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits'];
+// New AI output goes straight to the customer, unless the brand is set to designer review.
+const outputStatus = (brand) => (brand.review_required ? 'pending' : 'published');
+const outputPayload = (brand, payload) => (brand.review_required ? payload : { ...payload, published_at: new Date().toISOString() });
+
+const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
 // ---- helpers ----
@@ -320,7 +324,7 @@ async function videoDetail(db, videoId, isAdmin) {
   }
   return {
     video: { ...video, status: (await videoSummary(db, video, isAdmin)).status },
-    brand: await brandSummary(db, brand),
+    brand: { ...(await brandSummary(db, brand)), review_required: !!brand.review_required },
     items,
     waiting,
   };
