@@ -1,0 +1,332 @@
+// The Animaskill API. Every request goes through handle().
+//
+// The flow for one video: script -> voiceover -> frames -> animation (manual) -> done.
+// At each AI stage the output is created as 'pending'. An admin reviews it and publishes it,
+// and only then does the customer see it and either approve it or ask for changes.
+// Each stage includes brand.included_rounds free change rounds; further rounds use a credit.
+// Changes an admin makes while reviewing never count.
+
+import { makeDb, mockAudio } from './db.js';
+import { currentUser } from './auth.js';
+import { writeScript, voiceTakes, designFrames } from './ai.js';
+
+const AI_STAGES = ['script', 'voiceover', 'frames'];
+const KIND_FOR = { script: 'script', voiceover: 'voiceover', frames: 'frames' };
+const NEXT = { script: 'voiceover', voiceover: 'frames', frames: 'animation' };
+
+class HttpError extends Error {
+  constructor(status, message, code) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+export async function handle(request, env) {
+  try {
+    return await route(request, env);
+  } catch (e) {
+    if (!(e instanceof HttpError)) console.error(e);
+    return json({ error: e.message, code: e.code }, e.status || 500);
+  }
+}
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/^\/api/, '');
+  const method = request.method;
+  const db = makeDb(env);
+
+  // Local audio (mock storage)
+  if (path.startsWith('/audio/') && db.kind === 'mock') {
+    const a = mockAudio(decodeURIComponent(path.slice('/audio/'.length)));
+    if (!a) return new Response('Not found', { status: 404 });
+    return new Response(a.bytes, { headers: { 'content-type': a.contentType } });
+  }
+
+  if (path === '/config') {
+    return json({
+      mode: db.kind,
+      supabaseUrl: env.SUPABASE_URL || null,
+      supabaseAnonKey: env.SUPABASE_ANON_KEY || null,
+      ai: { claude: !!env.ANTHROPIC_API_KEY, elevenlabs: !!env.ELEVENLABS_API_KEY },
+    });
+  }
+
+  const user = await currentUser(request, env, db);
+  if (!user) throw new HttpError(401, 'Please log in.');
+  if (user.role === 'none') throw new HttpError(403, `${user.email} isn't set up for Animaskill yet.`);
+  const isAdmin = user.role === 'admin';
+  const body = method === 'GET' ? {} : await request.json().catch(() => ({}));
+  const seg = path.split('/').filter(Boolean);
+
+  // ---- who am I ----
+  if (path === '/me') {
+    const brand = user.brand_id ? await db.get('brands', { id: user.brand_id }) : null;
+    return json({ email: user.email, role: user.role, brand: brand && (await brandSummary(db, brand)) });
+  }
+
+  // ---- videos ----
+  if (path === '/videos' && method === 'GET') {
+    const brandId = isAdmin ? url.searchParams.get('brand') : user.brand_id;
+    const videos = await db.select('videos', brandId ? { brand_id: brandId } : {}, { order: 'created_at', desc: true });
+    const out = [];
+    for (const v of videos) out.push(await videoSummary(db, v, isAdmin));
+    return json(out);
+  }
+
+  if (path === '/videos' && method === 'POST') {
+    const brandId = isAdmin ? body.brand_id : user.brand_id;
+    const brand = await db.get('brands', { id: brandId });
+    if (!brand) throw new HttpError(400, 'Choose a brand.');
+    const brief = (body.brief || '').trim();
+    if (!brief) throw new HttpError(400, 'Write a brief or paste a script.');
+    if (!isAdmin) {
+      const s = await brandSummary(db, brand);
+      if (s.used >= s.plan_videos) throw new HttpError(402, 'All videos in this month’s plan are used.', 'plan_full');
+    }
+    const draft = await writeScript(env, brand, { brief });
+    const video = await db.insert('videos', { brand_id: brand.id, title: (body.title || draft.title || 'New video').slice(0, 80) });
+    await db.insert('items', { video_id: video.id, kind: 'message', stage: 'script', author: isAdmin ? 'admin' : 'customer', payload: { text: brief } });
+    await db.insert('items', { video_id: video.id, kind: 'script', stage: 'script', status: 'pending', payload: draft });
+    return json(await videoDetail(db, video.id, isAdmin));
+  }
+
+  if (seg[0] === 'videos' && seg[1]) {
+    const video = await db.get('videos', { id: seg[1] });
+    if (!video || (!isAdmin && video.brand_id !== user.brand_id)) throw new HttpError(404, 'Video not found.');
+    const brand = await db.get('brands', { id: video.brand_id });
+
+    if (!seg[2] && method === 'GET') return json(await videoDetail(db, video.id, isAdmin));
+
+    if (seg[2] === 'approve' && method === 'POST') {
+      const stage = video.stage;
+      if (!AI_STAGES.includes(stage)) throw new HttpError(400, 'Nothing to approve right now.');
+      const out = await latestOutput(db, video.id, stage);
+      if (!out || out.status !== 'published') throw new HttpError(409, 'Your designer is still reviewing this step.');
+      const payload = { ...out.payload };
+      if (stage === 'voiceover') {
+        const take = Number(body.take);
+        if (!payload.takes?.[take]) throw new HttpError(400, 'Pick a take first.');
+        payload.picked = take;
+      }
+      // Generate the next stage before changing anything, so a failure leaves the video as it was.
+      const next = NEXT[stage];
+      let nextPayload = null;
+      if (next === 'voiceover') nextPayload = { text: payload.text, takes: await voiceTakes(env, db, brand, video.id, payload.text) };
+      if (next === 'frames') {
+        const script = (await approvedOutput(db, video.id, 'script')).payload.text;
+        const words = payload.takes[payload.picked].words;
+        nextPayload = { ...(await designFrames(env, brand, { script, words })), script, words, audio: payload.takes[payload.picked].url };
+      }
+      await db.update('items', { id: out.id }, { status: 'approved', payload });
+      await db.insert('items', { video_id: video.id, kind: 'system', stage, author: 'system', payload: { text: approvedText(stage, payload) } });
+      await db.update('videos', { id: video.id }, { stage: next });
+      if (nextPayload) await db.insert('items', { video_id: video.id, kind: KIND_FOR[next], stage: next, status: 'pending', payload: nextPayload });
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+
+    if (seg[2] === 'changes' && method === 'POST') {
+      const stage = video.stage;
+      if (!AI_STAGES.includes(stage)) throw new HttpError(400, 'Changes are closed for this video.');
+      const out = await latestOutput(db, video.id, stage);
+      if (!out || out.status !== 'published') throw new HttpError(409, 'Your designer is still reviewing this step.');
+      const text = (body.text || '').trim();
+      const frameNotes = body.frameNotes || {};
+      if (!text && !Object.keys(frameNotes).length) throw new HttpError(400, 'Describe the change you want.');
+
+      const used = video.rounds?.[stage] || 0;
+      const extra = !isAdmin && used >= brand.included_rounds;
+      if (extra && brand.credits <= 0) {
+        throw new HttpError(402, `The ${brand.included_rounds} included rounds for this step are used, and there are no credits left.`, 'no_credits');
+      }
+
+      const feedback = describeFeedback(text, frameNotes, out.payload);
+      const payload = await regenerate(env, db, brand, video, stage, out.payload, feedback);
+
+      await db.update('items', { id: out.id }, { status: 'superseded' });
+      await db.insert('items', {
+        video_id: video.id, kind: 'message', stage, author: isAdmin ? 'admin' : 'customer',
+        payload: { text, frameNotes, round: used + 1, extra },
+      });
+      await db.insert('items', { video_id: video.id, kind: KIND_FOR[stage], stage, status: 'pending', payload });
+      if (!isAdmin) {
+        await db.update('videos', { id: video.id }, { rounds: { ...video.rounds, [stage]: used + 1 } });
+        if (extra) await db.update('brands', { id: brand.id }, { credits: brand.credits - 1 });
+      }
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+
+    if (seg[2] === 'deliver' && method === 'POST') {
+      if (!isAdmin) throw new HttpError(403, 'Admins only.');
+      if (!body.url) throw new HttpError(400, 'Add the video link.');
+      await db.insert('items', { video_id: video.id, kind: 'delivery', stage: 'done', author: 'admin', payload: { url: body.url, note: body.note || '' } });
+      await db.update('videos', { id: video.id }, { stage: 'done' });
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+  }
+
+  // ---- admin: review queue ----
+  if (!isAdmin) throw new HttpError(404, 'Not found.');
+
+  if (path === '/admin/queue') {
+    const pending = await db.select('items', { status: 'pending' }, { order: 'created_at' });
+    const out = [];
+    for (const it of pending) {
+      const v = await db.get('videos', { id: it.video_id });
+      if (!v) continue;
+      const b = await db.get('brands', { id: v.brand_id });
+      out.push({ item_id: it.id, kind: it.kind, created_at: it.created_at, video: { id: v.id, title: v.title }, brand: { id: b.id, name: b.name } });
+    }
+    return json(out);
+  }
+
+  if (seg[0] === 'items' && seg[1]) {
+    const item = await db.get('items', { id: seg[1] });
+    if (!item) throw new HttpError(404, 'Item not found.');
+    const video = await db.get('videos', { id: item.video_id });
+    const brand = await db.get('brands', { id: video.brand_id });
+
+    if (seg[2] === 'publish' && method === 'POST') {
+      if (item.status !== 'pending') throw new HttpError(409, 'Already published.');
+      const payload = { ...item.payload, ...(body.payload || {}), published_at: new Date().toISOString() };
+      await db.update('items', { id: item.id }, { status: 'published', payload });
+      return json(await videoDetail(db, video.id, true));
+    }
+
+    if (seg[2] === 'regenerate' && method === 'POST') {
+      if (item.status !== 'pending') throw new HttpError(409, 'Only items still in review can be regenerated.');
+      const payload = await regenerate(env, db, brand, video, item.stage, item.payload, body.instruction || 'Try a different version.', body.text);
+      await db.update('items', { id: item.id }, { status: 'superseded' });
+      await db.insert('items', { video_id: video.id, kind: item.kind, stage: item.stage, status: 'pending', payload: { ...payload, admin_note: body.instruction || '' } });
+      return json(await videoDetail(db, video.id, true));
+    }
+  }
+
+  // ---- admin: brands and members ----
+  if (path === '/admin/brands' && method === 'GET') {
+    const brands = await db.select('brands', {}, { order: 'created_at' });
+    const out = [];
+    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id });
+    return json(out);
+  }
+  if (path === '/admin/brands' && method === 'POST') {
+    if (!body.name) throw new HttpError(400, 'Brand name is required.');
+    const b = await db.insert('brands', pick(body, BRAND_FIELDS));
+    return json(b);
+  }
+  if (seg[0] === 'admin' && seg[1] === 'brands' && seg[2] && method === 'PATCH') {
+    const [b] = await db.update('brands', { id: seg[2] }, pick(body, BRAND_FIELDS));
+    return json(b);
+  }
+  if (path === '/admin/members' && method === 'GET') return json(await db.select('members', {}, { order: 'created_at' }));
+  if (path === '/admin/members' && method === 'POST') {
+    const email = (body.email || '').trim().toLowerCase();
+    if (!email || !['admin', 'customer'].includes(body.role)) throw new HttpError(400, 'Email and role are required.');
+    const existing = await db.get('members', { email });
+    if (existing) {
+      await db.update('members', { email }, { role: body.role, brand_id: body.brand_id || null });
+      return json({ email, role: body.role, brand_id: body.brand_id || null });
+    }
+    return json(await db.insert('members', { email, role: body.role, brand_id: body.brand_id || null }));
+  }
+
+  throw new HttpError(404, 'Not found.');
+}
+
+const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits'];
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+
+// ---- helpers ----
+
+async function regenerate(env, db, brand, video, stage, current, feedback, overrideText) {
+  if (stage === 'script') {
+    const brief = (await db.select('items', { video_id: video.id, kind: 'message' }, { order: 'created_at', limit: 1 }))[0]?.payload.text || '';
+    return writeScript(env, brand, { brief, previous: current.text, feedback });
+  }
+  if (stage === 'voiceover') {
+    const text = overrideText || current.text;
+    return { text, takes: await voiceTakes(env, db, brand, video.id, text), feedback };
+  }
+  if (stage === 'frames') {
+    const r = await designFrames(env, brand, { script: current.script, words: current.words, previous: current.frames, feedback });
+    return { ...current, ...r };
+  }
+  throw new HttpError(400, 'Nothing to regenerate.');
+}
+
+function describeFeedback(text, frameNotes, payload) {
+  const parts = [];
+  if (text) parts.push(text);
+  for (const [id, note] of Object.entries(frameNotes)) {
+    const idx = (payload.frames || []).findIndex((f) => f.id === id);
+    if (note) parts.push(`Frame ${idx + 1} (${id}): ${note}`);
+  }
+  return parts.join('\n');
+}
+
+function approvedText(stage, payload) {
+  if (stage === 'script') return 'Script approved.';
+  if (stage === 'voiceover') return `Voiceover approved: take ${payload.picked + 1}.`;
+  return 'Frames approved. Your designer is animating the video now.';
+}
+
+async function latestOutput(db, videoId, stage) {
+  const items = await db.select('items', { video_id: videoId, kind: KIND_FOR[stage] }, { order: 'created_at', desc: true });
+  return items.find((i) => i.status !== 'superseded') || null;
+}
+
+async function approvedOutput(db, videoId, stage) {
+  return db.get('items', { video_id: videoId, kind: KIND_FOR[stage], status: 'approved' });
+}
+
+const monthStart = () => {
+  const d = new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString();
+};
+
+async function brandSummary(db, brand) {
+  const videos = await db.select('videos', { brand_id: brand.id });
+  const used = videos.filter((v) => v.created_at >= monthStart()).length;
+  return {
+    id: brand.id, name: brand.name, initial: brand.initial, color: brand.color, accent: brand.accent,
+    plan_videos: brand.plan_videos, included_rounds: brand.included_rounds, credits: brand.credits, used,
+  };
+}
+
+async function videoSummary(db, v, isAdmin) {
+  const items = await db.select('items', { video_id: v.id });
+  const pending = items.some((i) => i.status === 'pending');
+  let status;
+  if (v.stage === 'done') status = 'Done';
+  else if (v.stage === 'animation') status = 'Animating';
+  else if (pending) status = isAdmin ? 'To review' : 'In review';
+  else status = isAdmin ? 'With customer' : 'Your turn';
+  return { id: v.id, title: v.title, stage: v.stage, status, brand_id: v.brand_id, created_at: v.created_at };
+}
+
+async function videoDetail(db, videoId, isAdmin) {
+  const video = await db.get('videos', { id: videoId });
+  const brand = await db.get('brands', { id: video.brand_id });
+  let items = await db.select('items', { video_id: videoId }, { order: 'created_at' });
+  const waiting = items.some((i) => i.status === 'pending');
+  if (!isAdmin) {
+    // Customers never see drafts, or drafts that were replaced before publishing.
+    items = items.filter((i) => i.status === 'published' || i.status === 'approved' || (i.status === 'superseded' && i.payload.published_at) || !['script', 'voiceover', 'frames'].includes(i.kind));
+    items = items.map(({ payload, ...rest }) => ({ ...rest, payload: stripInternal(payload) }));
+  }
+  return {
+    video: { ...video, status: (await videoSummary(db, video, isAdmin)).status },
+    brand: await brandSummary(db, brand),
+    items,
+    waiting,
+  };
+}
+
+function stripInternal(p) {
+  const { usage, admin_note, mock, ...rest } = p || {};
+  return rest;
+}
