@@ -39,7 +39,7 @@ To use the real AI locally, copy `.dev.vars.example` to `.dev.vars` and add `ANT
 
 ## Set it up for real (Supabase + Cloudflare)
 
-1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql`, `003_render.sql` and `004_animation_step.sql`.
+1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql`, `003_render.sql`, `004_animation_step.sql` and `005_music_library.sql`.
    Under Authentication → URL configuration, set the site URL to your Pages address.
 2. **Add yourself and the first brand** (SQL editor):
    ```sql
@@ -53,7 +53,7 @@ To use the real AI locally, copy `.dev.vars.example` to `.dev.vars` and add `ANT
    and optionally `CLAUDE_MODEL` (default `claude-sonnet-5-5`) and `ELEVENLABS_MODEL` (default `eleven_v4`).
 
 4. **Rendering**: follow `render/LAMBDA.md` to set up Remotion on AWS and add the `REMOTION_*` variables.
-5. **Each brand** needs its logo, music, design tokens and voice ID filled in under Brands.
+5. **Each brand** needs its logo, design tokens and voice ID under Brands, plus a music library of tracks licensed for commercial client work. Each video picks its track at the animation step.
 
 ## How it's built
 

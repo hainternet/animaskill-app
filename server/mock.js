@@ -22,7 +22,7 @@ export function seedMock(memory, env) {
     review_required: false,
     tokens: { font: 'Noto Sans Hebrew', bg: '#16193E', bgTop: '#1D2160', bgDeep: '#11132C', bg2: '#292C57', accent: '#F57F20', glow: '#FFBC7D', text: '#FFFFFF', muted: '#999BAE', small: '#8A8CA4', ringFrom: '#F99D1B', ringTo: '#F26621' },
     logo_url: null,
-    music_url: null,
+    music: [],
     music_volume: 0.14,
     created_at: new Date().toISOString(),
   };

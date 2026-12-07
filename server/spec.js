@@ -67,7 +67,7 @@ export function fullSpec(brand, scenes, { voice, voiceEnd }) {
     name: brand.name,
     fps: 30, width: 1080, height: 1920,
     duration: +duration.toFixed(2),
-    voice, music: brand.music_url || null, musicVolume: num(brand.music_volume, 0.14),
+    voice, music: null, musicVolume: num(brand.music_volume, 0.14), // music is picked per video at the animation step
     brand: { ...brandTokens(brand), name: brand.name, logo: brand.logo_url || null },
     ...scenes,
   };

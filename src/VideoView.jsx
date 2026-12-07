@@ -115,6 +115,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
             busy={busy} act={act} take={take} setTake={setTake}
             frameNotes={frameNotes} setOpenFrame={setOpenFrame}
             rounds={{ used, included: brand.included_rounds, credits: brand.credits }}
+            brand={brand}
           />
         ))}
         {waiting && !isAdmin && (
@@ -168,6 +169,7 @@ const BUSY_TEXT = {
   publish: 'Publishing…',
   deliver: 'Delivering…',
   render: 'Starting the render…',
+  music: 'Setting the music…',
 };
 
 function RenderStatus({ render, isAdmin, busy, onRetry }) {
@@ -187,7 +189,7 @@ function RenderStatus({ render, isAdmin, busy, onRetry }) {
   );
 }
 
-function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame, rounds }) {
+function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame, rounds, brand }) {
   const [showOld, setShowOld] = useState(false);
   const p = it.payload;
 
@@ -245,7 +247,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
   return (
     <div className={`card ${pending ? 'draft' : ''}`}>
       {pending && isAdmin && <DraftBar it={it} busy={busy} act={act} />}
-      <Output it={it} interactive={canAct} take={take} setTake={setTake} frameNotes={frameNotes} setOpenFrame={setOpenFrame} />
+      <Output it={it} interactive={canAct} take={take} setTake={setTake} frameNotes={frameNotes} setOpenFrame={setOpenFrame} brand={brand} act={act} busy={busy} canPickMusic={(canAct || isAdmin) && it.status !== 'approved' && isLatest} />
       {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
       {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
       {canAct && !isAdmin && <RoundsMeter {...rounds} />}
@@ -254,7 +256,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
   );
 }
 
-function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame }) {
+function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame, brand, act, busy, canPickMusic }) {
   const p = it.payload;
   if (it.kind === 'script') {
     return (
@@ -290,7 +292,17 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame 
         <span style={{ lineHeight: 1.5 }}>
           {it.status === 'approved' ? 'The approved animation.' : 'Here are your approved frames in motion. Watch it with the sound on, then approve it to get the final video file, or describe what to change in the movement.'}
         </span>
-        <div style={{ width: 320, aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
+        {canPickMusic && (
+          <label className="field" style={{ maxWidth: 420 }}>Background music
+            <select value={p.music_id || ''} disabled={!!busy} onChange={(e) => act('music', `/videos/${it.video_id}/music`, { track_id: e.target.value || null })}>
+              <option value="">No music</option>
+              {(brand?.music || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+            {!(brand?.music || []).length && <span className="tiny" style={{ fontWeight: 400 }}>No tracks in the music library yet.</span>}
+          </label>
+        )}
+        {!canPickMusic && p.music_id && <span className="small">Music: {(brand?.music || []).find((m) => m.id === p.music_id)?.name || 'chosen track'}</span>}
+        <div key={p.spec.music || 'none'} style={{ width: 320, aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
           <Player {...playerProps(p.spec)} controls initialFrame={Math.round((p.spec.scenes[0]?.end ?? 2) * p.spec.fps) - 6} style={{ width: '100%', height: '100%' }} />
         </div>
       </>

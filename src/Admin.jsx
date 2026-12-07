@@ -37,7 +37,7 @@ export function Queue({ queue }) {
   );
 }
 
-const EMPTY = { name: '', initial: 'A', color: '#16193E', accent: '#F57F20', plan_videos: 4, included_rounds: 2, credits: 0, voice_id: '', skill_md: '', review_required: false };
+const EMPTY = { name: '', initial: 'A', color: '#16193E', accent: '#F57F20', plan_videos: 4, included_rounds: 2, credits: 0, voice_id: '', skill_md: '', review_required: false, music: [] };
 
 export function Brands({ brands, onChange }) {
   const [editing, setEditing] = useState(null);
@@ -176,7 +176,7 @@ function BrandMedia({ editing, setEditing }) {
     try {
       const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(file); });
       const b = await api(`/admin/brands/${editing.id}/upload`, { method: 'POST', body: { kind, name: file.name, contentType: file.type, data } });
-      setEditing({ ...editing, [`${kind}_url`]: b[`${kind}_url`] });
+      setEditing({ ...editing, logo_url: b.logo_url, music: b.music });
     } catch (x) { setErr(x.message); } finally { setBusy(''); }
   };
   return (
@@ -185,10 +185,20 @@ function BrandMedia({ editing, setEditing }) {
         {editing.logo_url && <img src={editing.logo_url} alt="" style={{ maxWidth: 200, maxHeight: 80, background: editing.tokens?.bg || editing.color, padding: 8, borderRadius: 8 }} />}
         <input type="file" accept="image/png,image/svg+xml" onChange={upload('logo')} disabled={!!busy} />
       </label>
-      <label className="field">Music track
-        {editing.music_url && <audio src={editing.music_url} controls style={{ height: 32 }} />}
-        <input type="file" accept="audio/*" onChange={upload('music')} disabled={!!busy} />
-      </label>
+      <div className="field" style={{ flex: 2 }}>Music library (each video picks its own track)
+        {(editing.music || []).map((m) => (
+          <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 400 }}>
+            <span style={{ minWidth: 120 }}>{m.name}</span>
+            <audio src={m.url} controls preload="none" style={{ height: 32, flex: 1 }} />
+            <button className="linkbtn" onClick={() => setEditing({ ...editing, music: editing.music.filter((x) => x.id !== m.id) })}>Remove</button>
+          </div>
+        ))}
+        <label className="btn ghost sm" style={{ alignSelf: 'flex-start', cursor: 'pointer' }}>
+          + Add a track
+          <input type="file" accept="audio/*" onChange={upload('music')} disabled={!!busy} style={{ display: 'none' }} />
+        </label>
+        <span className="tiny" style={{ fontWeight: 400 }}>Only tracks licensed for commercial client work on every platform. Removing a track takes effect when you save.</span>
+      </div>
       <label className="field" style={{ maxWidth: 160 }}>Music volume (0-1)
         <input type="number" step="0.02" min="0" max="1" value={editing.music_volume ?? 0.14} onChange={(e) => setEditing({ ...editing, music_volume: e.target.value })} />
       </label>

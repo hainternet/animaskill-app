@@ -107,6 +107,18 @@ async function route(request, env) {
       return json(await videoDetail(db, video.id, isAdmin));
     }
 
+    // Pick the background music for this video, at the animation step. Not a change round.
+    if (seg[2] === 'music' && method === 'POST') {
+      if (video.stage !== 'animation') throw new HttpError(409, 'Music is chosen at the animation step.');
+      const out = await latestOutput(db, video.id, 'animation');
+      if (!out || out.status === 'approved') throw new HttpError(409, 'The animation is already approved.');
+      const track = body.track_id ? (brand.music || []).find((m) => m.id === body.track_id) : null;
+      if (body.track_id && !track) throw new HttpError(400, 'That track isn’t in this brand’s library.');
+      const spec = { ...out.payload.spec, music: track ? track.url : null, musicVolume: brand.music_volume ?? 0.14 };
+      await db.update('items', { id: out.id }, { payload: { ...out.payload, spec, music_id: track?.id || null } });
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+
     if (seg[2] === 'render' && method === 'POST') {
       if (!isAdmin) throw new HttpError(403, 'Admins only.');
       if (video.stage !== 'animation') throw new HttpError(409, 'This video isn’t waiting for a render.');
@@ -229,7 +241,7 @@ async function route(request, env) {
   if (path === '/admin/brands' && method === 'GET') {
     const brands = await db.select('brands', {}, { order: 'created_at' });
     const out = [];
-    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required, tokens: b.tokens || null, logo_url: b.logo_url || null, music_url: b.music_url || null, music_volume: b.music_volume ?? 0.14 });
+    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required, tokens: b.tokens || null, logo_url: b.logo_url || null, music: b.music || [], music_volume: b.music_volume ?? 0.14 });
     return json(out);
   }
   if (path === '/admin/brands' && method === 'POST') {
@@ -246,7 +258,15 @@ async function route(request, env) {
     const bytes = Uint8Array.from(atob(body.data), (c) => c.charCodeAt(0));
     const ext = (body.name || '').split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
     const url = await db.putFile('assets', `${seg[2]}/${body.kind}-${Date.now()}.${ext}`, bytes, body.contentType || 'application/octet-stream');
-    const [b] = await db.update('brands', { id: seg[2] }, { [`${body.kind}_url`]: url });
+    if (body.kind === 'logo') {
+      const [b] = await db.update('brands', { id: seg[2] }, { logo_url: url });
+      return json(b);
+    }
+    // Music goes into the brand's library; each video picks its own track.
+    const brand = await db.get('brands', { id: seg[2] });
+    const name = (body.name || 'Track').replace(/\.[a-z0-9]+$/i, '').slice(0, 80);
+    const music = [...(brand.music || []), { id: crypto.randomUUID().slice(0, 8), name, url }];
+    const [b] = await db.update('brands', { id: seg[2] }, { music });
     return json(b);
   }
   if (path === '/admin/members' && method === 'GET') return json(await db.select('members', {}, { order: 'created_at' }));
@@ -268,7 +288,7 @@ async function route(request, env) {
 const outputStatus = (brand) => (brand.review_required ? 'pending' : 'published');
 const outputPayload = (brand, payload) => (brand.review_required ? payload : { ...payload, published_at: new Date().toISOString() });
 
-const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music_url', 'music_volume'];
+const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
 // ---- helpers ----
@@ -353,6 +373,7 @@ async function brandSummary(db, brand) {
   return {
     id: brand.id, name: brand.name, initial: brand.initial, color: brand.color, accent: brand.accent,
     plan_videos: brand.plan_videos, included_rounds: brand.included_rounds, credits: brand.credits, used,
+    music: (brand.music || []).map(({ id, name, url }) => ({ id, name, url })),
   };
 }
 
