@@ -43,7 +43,7 @@ Reply with one JSON object only, no prose around it.`;
 
 // ---------- Script ----------
 export async function writeScript(env, brand, { brief, previous, feedback }) {
-  if (!env.ANTHROPIC_API_KEY) return { ...mockScript(brief, feedback), mock: true };
+  if (!env.ANTHROPIC_API_KEY) return { ...mockScript(brief, feedback, previous), mock: true };
   const task = `Task: write the voiceover script for a short vertical video (1080x1920, about 15 seconds unless the brief says otherwise),
 in the brand's language. Keep it speakable: short lines, one idea per line, every claim allowed by the skill's claims rules.
 JSON shape: {"title": short internal title in English, "text": the script with one line per line break, "notes": one or two sentences in English for the customer about the choices}`;

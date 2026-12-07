@@ -114,6 +114,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
             key={it.id} it={it} isAdmin={isAdmin} isLatest={it.id === latest?.id} canAct={canAct && it.id === latest?.id}
             busy={busy} act={act} take={take} setTake={setTake}
             frameNotes={frameNotes} setOpenFrame={setOpenFrame}
+            rounds={{ used, included: brand.included_rounds, credits: brand.credits }}
           />
         ))}
         {waiting && !isAdmin && (
@@ -186,7 +187,7 @@ function RenderStatus({ render, isAdmin, busy, onRetry }) {
   );
 }
 
-function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame }) {
+function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame, rounds }) {
   const [showOld, setShowOld] = useState(false);
   const p = it.payload;
 
@@ -247,6 +248,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
       <Output it={it} interactive={canAct} take={take} setTake={setTake} frameNotes={frameNotes} setOpenFrame={setOpenFrame} />
       {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
       {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
+      {canAct && !isAdmin && <RoundsMeter {...rounds} />}
       {isLatest && it.status === 'published' && isAdmin && <span className="small">With the customer: waiting for them to approve or ask for changes.</span>}
     </div>
   );
@@ -363,6 +365,24 @@ function FrameModal({ open, editable, note, onSave, onClose }) {
           <button className="linkbtn" style={{ marginTop: 'auto', alignSelf: 'flex-start' }} onClick={onClose}>Close</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function RoundsMeter({ used, included, credits }) {
+  const left = included - used;
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--ink2)', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+      <span style={{ display: 'inline-flex', gap: 5 }}>
+        {Array.from({ length: included }, (_, i) => (
+          <span key={i} style={{ width: 12, height: 12, borderRadius: '50%', background: i < used ? 'var(--blue)' : 'transparent', border: '2px solid var(--blue)' }} />
+        ))}
+      </span>
+      <span>
+        {left > 0
+          ? <>Changes for this step: <strong>{used} of {included}</strong> included rounds used</>
+          : <>Included rounds used. Another change uses <strong>1 credit</strong> ({credits} left)</>}
+      </span>
     </div>
   );
 }

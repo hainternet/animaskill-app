@@ -36,12 +36,15 @@ export function seedMock(memory, env) {
 const SAMPLE_SCRIPT =
   "קורס מנהל עבודה במכללת אורנ'ס.\n3 שנים בשלד אצל קבלן רשום?\nאפשרות להסמכה נוספת,\nועד 75% מימון לזכאים.\nלבדיקת התאמה וזכאות, השאירו פרטים.";
 
-export function mockScript(brief, feedback) {
-  const text = feedback ? SAMPLE_SCRIPT.replace('השאירו פרטים', 'השאירו פרטים עכשיו') : SAMPLE_SCRIPT;
+// Demo mode: the customer's own text becomes the script (cleaned into one sentence per line).
+export function mockScript(brief, feedback, previous) {
+  const text = previous || brief.trim().replace(/([.?!])\s+/g, '$1\n') || SAMPLE_SCRIPT;
   return {
-    title: brief.slice(0, 40) || 'New video',
+    title: brief.trim().split(/\s+/).slice(0, 4).join(' ') || 'New video',
     text,
-    notes: feedback ? `Updated after your note: "${feedback}".` : 'A 15-second vertical script in the Orens voice.',
+    notes: feedback
+      ? `Demo mode: no AI is connected, so the script stayed the same. With a Claude key, your note ("${feedback}") would be applied here.`
+      : 'Demo mode: your text is used as the script as is. With a Claude key, it would be written in the brand’s voice.',
   };
 }
 
