@@ -193,9 +193,10 @@ function MusicChoice({ p, brand, canPick, busy, onPick }) {
   const label = m ? `${m.title}${m.creator ? ` · ${m.creator}` : ''}${m.license ? ` (${LICENSE_LABEL[m.license] || m.license})` : ''}` : 'No music';
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 14 }}><span className="small">Background music:</span> <strong>{label}</strong></span>
-        {canPick && <button className="btn ghost sm" disabled={!!busy} onClick={() => setOpen(true)}>♪ Choose music</button>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'var(--bg)', borderRadius: 12, padding: '12px 14px' }}>
+        <span style={{ fontSize: 22 }} aria-hidden="true">♪</span>
+        <span style={{ fontSize: 14, flex: 1, minWidth: 0 }}><span className="small" style={{ display: 'block' }}>Background music</span><strong>{label}</strong></span>
+        {canPick && <button className="btn ghost sm" disabled={!!busy} onClick={() => setOpen(true)}>{m ? 'Change music' : 'Choose music'}</button>}
       </div>
       {open && <MusicModal brand={brand} current={p.music_id} onClose={() => setOpen(false)} onPick={async (body) => { setOpen(false); await onPick(body); }} />}
     </>
@@ -336,16 +337,24 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
   return (
     <div className={`card ${pending ? 'draft' : ''}`}>
       {pending && isAdmin && <DraftBar it={it} busy={busy} act={act} />}
-      <Output it={it} interactive={canAct} take={take} setTake={setTake} frameNotes={frameNotes} setOpenFrame={setOpenFrame} brand={brand} act={act} busy={busy} canPickMusic={(canAct || isAdmin) && it.status !== 'approved' && isLatest} />
-      {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
-      {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
-      {canAct && !isAdmin && <RoundsMeter {...rounds} />}
+      {(() => {
+        const actions = (
+          <>
+            {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
+            {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
+            {canAct && !isAdmin && <RoundsMeter {...rounds} />}
+          </>
+        );
+        const props = { it, interactive: canAct, take, setTake, frameNotes, setOpenFrame, brand, act, busy, canPickMusic: (canAct || isAdmin) && it.status !== 'approved' && isLatest };
+        // The animation card lays its actions out beside the player; other steps put them below.
+        return it.kind === 'animation' ? <Output {...props}>{actions}</Output> : <><Output {...props} />{actions}</>;
+      })()}
       {isLatest && it.status === 'published' && isAdmin && <span className="small">With the customer: waiting for them to approve or ask for changes.</span>}
     </div>
   );
 }
 
-function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame, brand, act, busy, canPickMusic }) {
+function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame, brand, act, busy, canPickMusic, children }) {
   const p = it.payload;
   if (it.kind === 'script') {
     return (
@@ -376,17 +385,21 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
     );
   }
   if (it.kind === 'animation') {
+    // Player on the left, everything to act on beside it, so it all fits on one screen.
     return (
-      <>
-        <span style={{ lineHeight: 1.5 }}>
-          {it.status === 'approved' ? 'The approved animation.' : 'Here are your approved frames in motion. Watch it with the sound on, then approve it to get the final video file, or describe what to change in the movement.'}
-        </span>
-        <MusicChoice p={p} brand={brand} canPick={canPickMusic} busy={busy}
-          onPick={(body) => act('music', `/videos/${it.video_id}/music`, body)} />
-        <div key={p.spec.music || 'none'} style={{ width: 320, aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
+      <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div key={p.spec.music || 'none'} style={{ width: 300, flex: 'none', aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
           <Player {...playerProps(p.spec)} controls initialFrame={Math.round((p.spec.scenes[0]?.end ?? 2) * p.spec.fps) - 6} style={{ width: '100%', height: '100%' }} />
         </div>
-      </>
+        <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <span style={{ lineHeight: 1.5 }}>
+            {it.status === 'approved' ? 'The approved animation.' : 'Here are your approved frames in motion. Watch it with the sound on, then approve it to get the final video file, or describe what to change in the movement.'}
+          </span>
+          <MusicChoice p={p} brand={brand} canPick={canPickMusic} busy={busy}
+            onPick={(body) => act('music', `/videos/${it.video_id}/music`, body)} />
+          {children}
+        </div>
+      </div>
     );
   }
   if (it.kind === 'frames') {
