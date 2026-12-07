@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { api } from './api.js';
 import { BrandMark } from './App.jsx';
+import { Thumbnail, Player } from '@remotion/player';
+import { Video } from '../video/Video.jsx';
 
 const STAGES = ['script', 'voiceover', 'frames', 'animation'];
 const STAGE_LABEL = { script: 'Script', voiceover: 'Voiceover', frames: 'Frames', animation: 'Video' };
@@ -150,9 +152,9 @@ export default function VideoView({ id, isAdmin, onChange }) {
 
       {openFrame && (
         <FrameModal
-          frame={openFrame.frame} index={openFrame.index} editable={!isAdmin && canAct}
-          note={frameNotes[openFrame.frame.id] || ''}
-          onSave={(n) => { setFrameNotes({ ...frameNotes, [openFrame.frame.id]: n }); setOpenFrame(null); }}
+          open={openFrame} editable={!isAdmin && canAct}
+          note={openFrame.scene ? frameNotes[openFrame.scene.id] || '' : ''}
+          onSave={(n) => { setFrameNotes({ ...frameNotes, [openFrame.scene.id]: n }); setOpenFrame(null); }}
           onClose={() => setOpenFrame(null)}
         />
       )}
@@ -180,7 +182,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
     return (
       <div className={`bubble ${fromAdmin ? 'admin' : ''}`} dir={dirOf(p.text)}>
         {p.text}
-        {notes.map(([fid, n]) => <div key={fid} style={{ marginTop: 6 }}><strong>Frame {fid.replace('f', '')}:</strong> {n}</div>)}
+        {notes.map(([fid, n]) => <div key={fid} style={{ marginTop: 6 }}><strong>Frame “{fid}”:</strong> {n}</div>)}
         {p.round && (
           <span className="tag" dir="ltr">
             {fromAdmin ? 'Designer revision' : p.extra ? `Extra round · 1 credit` : `Change round ${p.round}`}
@@ -256,24 +258,27 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame 
     );
   }
   if (it.kind === 'frames') {
+    const spec = p.spec;
     const noted = Object.entries(frameNotes).filter(([, v]) => v.trim());
+    const sceneLabel = (id) => String(spec.scenes.findIndex((x) => x.id === id) + 1).padStart(2, '0');
     return (
       <>
         <span style={{ lineHeight: 1.5 }}>
-          Storyboard: {p.frames.length} frames timed to the voiceover.{interactive ? ' Click a frame to mark a change.' : ''}
+          {p.notes ? `${p.notes} ` : ''}Storyboard: {spec.scenes.length} frames timed to the voiceover.{interactive ? ' Click a frame to mark a change.' : ''}
         </span>
         <div className="frames">
-          {p.frames.map((f, i) => (
-            <div className="frame" key={f.id}>
-              <FrameThumb frame={f} noted={interactive && !!frameNotes[f.id]?.trim()} onClick={() => setOpenFrame?.({ frame: f, index: i })} />
-              <span className="tiny" style={interactive && frameNotes[f.id]?.trim() ? { color: 'var(--amber)', fontWeight: 600 } : null}>
-                {String(i + 1).padStart(2, '0')} · {interactive && frameNotes[f.id]?.trim() ? 'change noted' : `${f.start} to ${f.end} s`}
+          {spec.scenes.map((sc, i) => (
+            <div className="frame" key={sc.id}>
+              <SceneThumb spec={spec} scene={sc} noted={interactive && !!frameNotes[sc.id]?.trim()} onClick={() => setOpenFrame?.({ spec, scene: sc, index: i })} />
+              <span className="tiny" style={interactive && frameNotes[sc.id]?.trim() ? { color: 'var(--amber)', fontWeight: 600 } : null}>
+                {String(i + 1).padStart(2, '0')} · {interactive && frameNotes[sc.id]?.trim() ? 'change noted' : `${sc.start} to ${sc.end} s`}
               </span>
             </div>
           ))}
         </div>
-        {interactive && noted.map(([fid, n]) => (
-          <div className="note" key={fid}><strong>Your note on frame {fid.replace('f', '').padStart(2, '0')}:</strong> {n}</div>
+        <div className="actions"><button className="btn ghost sm" onClick={() => setOpenFrame?.({ spec, preview: true })}>▶ Preview the animation</button></div>
+        {interactive && noted.map(([sid, n]) => (
+          <div className="note" key={sid}><strong>Your note on frame {sceneLabel(sid)}:</strong> {n}</div>
         ))}
       </>
     );
@@ -281,35 +286,46 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame 
   return null;
 }
 
-const FONT_LINK = '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Hebrew:wght@400;500;700;900&family=Heebo:wght@400;700;900&family=Rubik:wght@400;700;900&family=Assistant:wght@400;700;800&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">';
-const frameDoc = (html) => `<!doctype html><html><head><meta charset="utf-8">${FONT_LINK}<style>html,body{margin:0;width:1080px;height:1920px;overflow:hidden}</style></head><body>${html}</body></html>`;
+const stillFrame = (spec, sc) => Math.max(0, Math.round((sc.end - 0.15) * spec.fps) - 1);
+const playerProps = (spec) => ({
+  component: Video, inputProps: { spec }, compositionWidth: spec.width, compositionHeight: spec.height,
+  fps: spec.fps, durationInFrames: Math.round(spec.duration * spec.fps),
+});
 
-function FrameThumb({ frame, noted, onClick, className = 'thumb' }) {
-  const ref = useRef(null);
-  const [scale, setScale] = useState(0.13);
-  useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setScale(e.contentRect.width / 1080));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, []);
+function SceneThumb({ spec, scene, noted, onClick, big }) {
   return (
-    <div ref={ref} className={`${className} ${noted ? 'noted' : ''}`} onClick={onClick}>
-      <iframe title={frame.line} sandbox="" srcDoc={frameDoc(frame.html)} style={{ transform: `scale(${scale})` }} />
+    <div className={`thumb ${noted ? 'noted' : ''}`} onClick={onClick} style={big ? { height: '100%', cursor: 'default' } : undefined}>
+      <Thumbnail {...playerProps(spec)} frameToDisplay={stillFrame(spec, scene)} style={{ width: '100%', height: '100%' }} />
     </div>
   );
 }
 
-function FrameModal({ frame, index, editable, note, onSave, onClose }) {
+function FrameModal({ open, editable, note, onSave, onClose }) {
   const [val, setVal] = useState(note);
+  if (open.preview) {
+    return (
+      <div className="modal" onClick={onClose}>
+        <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ width: 'auto' }}>
+          <div className="big"><Player {...playerProps(open.spec)} controls autoPlay style={{ width: '100%', height: '100%', borderRadius: 12, overflow: 'hidden' }} /></div>
+          <div className="modal-side" style={{ maxWidth: 260 }}>
+            <span className="display" style={{ fontSize: 20 }}>Animation preview</span>
+            <span className="small" style={{ lineHeight: 1.5 }}>This is how the approved frames will move. The final video is rendered in full quality after you approve.</span>
+            <button className="linkbtn" style={{ marginTop: 'auto', alignSelf: 'flex-start' }} onClick={onClose}>Close</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const { spec, scene, index } = open;
+  const lines = scene.elements.filter((e) => e.type === 'text' || e.type === 'stamp' || e.type === 'chip').map((e) => e.text).join(' · ');
   return (
     <div className="modal" onClick={onClose}>
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="big"><FrameThumb frame={frame} className="thumb" /></div>
+        <div className="big"><SceneThumb spec={spec} scene={scene} big /></div>
         <div className="modal-side">
           <span className="display" style={{ fontSize: 20 }}>Frame {String(index + 1).padStart(2, '0')}</span>
-          <span className="small">{frame.start} to {frame.end} s</span>
-          <div className="script" dir={dirOf(frame.line)} style={{ fontSize: 15 }}>{frame.line}</div>
-          {frame.description && <span className="small" style={{ lineHeight: 1.5 }}>{frame.description}</span>}
+          <span className="small">{scene.start} to {scene.end} s</span>
+          {lines && <div className="script" dir={dirOf(lines)} style={{ fontSize: 15 }}>{lines}</div>}
           {editable && (
             <>
               <label className="field">What should change in this frame?

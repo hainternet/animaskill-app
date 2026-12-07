@@ -44,7 +44,12 @@ export function Brands({ brands, onChange }) {
   const [error, setError] = useState('');
   const save = async () => {
     setError('');
-    const body = { ...editing, plan_videos: +editing.plan_videos, included_rounds: +editing.included_rounds, credits: +editing.credits };
+    let tokens = editing.tokens || null;
+    if (editing._tokens !== undefined) {
+      try { tokens = editing._tokens.trim() ? JSON.parse(editing._tokens) : null; } catch { setError('The design tokens are not valid JSON.'); return; }
+    }
+    const { _tokens, ...rest } = editing;
+    const body = { ...rest, tokens, music_volume: +(editing.music_volume ?? 0.14), plan_videos: +editing.plan_videos, included_rounds: +editing.included_rounds, credits: +editing.credits };
     try {
       if (editing.id) await api(`/admin/brands/${editing.id}`, { method: 'PATCH', body });
       else await api('/admin/brands', { method: 'POST', body });
@@ -73,6 +78,10 @@ export function Brands({ brands, onChange }) {
           <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14 }}>
             <input type="checkbox" checked={!!editing.review_required} onChange={(e) => setEditing({ ...editing, review_required: e.target.checked })} />
             Check this brand’s drafts before the customer sees them (off = fully self-serve)
+          </label>
+          <BrandMedia editing={editing} setEditing={setEditing} />
+          <label className="field">Design tokens for the renderer (JSON: font, bg, bgTop, bgDeep, bg2, accent, glow, text, muted, small, ringFrom, ringTo)
+            <textarea rows={4} value={editing._tokens ?? (editing.tokens ? JSON.stringify(editing.tokens) : '')} onChange={(e) => setEditing({ ...editing, _tokens: e.target.value })} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13 }} placeholder='{"bg":"#16193E","accent":"#F57F20"}' />
           </label>
           <label className="field">ElevenLabs voice ID<input {...f('voice_id')} placeholder="Leave empty to use mock audio" /></label>
           <label className="field">Brand motion skill (markdown)
@@ -152,6 +161,39 @@ export function Members({ brands }) {
           <tbody>{members.map((m) => <tr key={m.email}><td>{m.email}</td><td>{m.role}</td><td>{brands.find((b) => b.id === m.brand_id)?.name || '-'}</td></tr>)}</tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+function BrandMedia({ editing, setEditing }) {
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  if (!editing.id) return <span className="small">Save the brand first, then upload its logo and music.</span>;
+  const upload = (kind) => async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setBusy(kind); setErr('');
+    try {
+      const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(file); });
+      const b = await api(`/admin/brands/${editing.id}/upload`, { method: 'POST', body: { kind, name: file.name, contentType: file.type, data } });
+      setEditing({ ...editing, [`${kind}_url`]: b[`${kind}_url`] });
+    } catch (x) { setErr(x.message); } finally { setBusy(''); }
+  };
+  return (
+    <div className="row" style={{ alignItems: 'flex-end' }}>
+      <label className="field">Logo (transparent PNG or SVG)
+        {editing.logo_url && <img src={editing.logo_url} alt="" style={{ maxWidth: 200, maxHeight: 80, background: editing.tokens?.bg || editing.color, padding: 8, borderRadius: 8 }} />}
+        <input type="file" accept="image/png,image/svg+xml" onChange={upload('logo')} disabled={!!busy} />
+      </label>
+      <label className="field">Music track
+        {editing.music_url && <audio src={editing.music_url} controls style={{ height: 32 }} />}
+        <input type="file" accept="audio/*" onChange={upload('music')} disabled={!!busy} />
+      </label>
+      <label className="field" style={{ maxWidth: 160 }}>Music volume (0-1)
+        <input type="number" step="0.02" min="0" max="1" value={editing.music_volume ?? 0.14} onChange={(e) => setEditing({ ...editing, music_volume: e.target.value })} />
+      </label>
+      {busy && <span className="small">Uploading…</span>}
+      {err && <div className="err">{err}</div>}
     </div>
   );
 }

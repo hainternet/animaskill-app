@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { AbsoluteFill, Audio, staticFile, useCurrentFrame, useVideoConfig, delayRender, continueRender, interpolate } from 'remotion';
+import { AbsoluteFill, Audio, useCurrentFrame, useVideoConfig, delayRender, continueRender, interpolate } from 'remotion';
 import '@fontsource/noto-sans-hebrew/400.css';
 import '@fontsource/noto-sans-hebrew/500.css';
 import '@fontsource/noto-sans-hebrew/700.css';
 import '@fontsource/noto-sans-hebrew/800.css';
 import '@fontsource/noto-sans-hebrew/900.css';
 import { ELEMENTS, Place } from './elements.jsx';
-import { prog, land, exitEase, clamp01, lerp } from './motion.js';
+import { prog, exitEase, clamp01, lerp, asset } from './motion.js';
 
 const T_BLUR = 0.45;
 const T_RING = 0.8;
@@ -102,9 +102,9 @@ export const Video = ({ spec }) => {
         return visible ? <Scene key={s.id || i} scene={s} next={next} t={t} brand={brand} /> : null;
       })}
       <Elements list={spec.overlays || []} t={t} brand={brand} />
-      {spec.voice && <Audio src={staticFile(spec.voice)} volume={1} />}
+      {spec.voice && <Audio src={asset(spec.voice)} volume={spec.voiceVolume ?? 1} />}
       {spec.music && (
-        <Audio src={staticFile(spec.music)} volume={(f) => interpolate(f / fps, [0, 0.4, total - 1.6, total], [0, spec.musicVolume ?? 0.16, spec.musicVolume ?? 0.16, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })} />
+        <Audio src={asset(spec.music)} volume={(f) => interpolate(f / fps, [0, 0.4, total - 1.6, total], [0, spec.musicVolume ?? 0.16, spec.musicVolume ?? 0.16, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })} />
       )}
     </AbsoluteFill>
   );

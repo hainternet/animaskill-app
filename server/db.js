@@ -7,7 +7,7 @@
 //   get(table, filters) -> row | null
 //   insert(table, row) -> row
 //   update(table, filters, patch) -> rows
-//   putAudio(path, bytes, contentType) -> public URL
+//   putFile(bucket, path, bytes, contentType) -> public URL   (putAudio = putFile('audio', ...))
 
 import { seedMock } from './mock.js';
 
@@ -61,14 +61,15 @@ function supabaseDb(env) {
     async update(table, filters, patch) {
       return call('PATCH', `${table}?${qs(filters)}`, patch, { Prefer: 'return=representation' });
     },
-    async putAudio(path, bytes, contentType) {
-      const res = await fetch(`${base}/storage/v1/object/audio/${path}`, {
+    async putAudio(path, bytes, contentType) { return this.putFile('audio', path, bytes, contentType); },
+    async putFile(bucket, path, bytes, contentType) {
+      const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
         method: 'POST',
         headers: { apikey: headers.apikey, Authorization: headers.Authorization, 'Content-Type': contentType, 'x-upsert': 'true' },
         body: bytes,
       });
       if (!res.ok) throw new Error(`Storage upload: ${res.status} ${await res.text()}`);
-      return `${base}/storage/v1/object/public/audio/${path}`;
+      return `${base}/storage/v1/object/public/${bucket}/${path}`;
     },
   };
 }
@@ -76,9 +77,9 @@ function supabaseDb(env) {
 // ---------- In-memory (local development) ----------
 // Lives for as long as the dev server process does.
 let memory = null;
-const audioStore = new Map();
-export function mockAudio(path) {
-  return audioStore.get(path) || null;
+const fileStore = new Map();
+export function mockFile(path) {
+  return fileStore.get(path) || null;
 }
 
 function mockDb(env) {
@@ -112,9 +113,10 @@ function mockDb(env) {
       rows.forEach((r) => Object.assign(r, patch));
       return clone(rows);
     },
-    async putAudio(path, bytes, contentType) {
-      audioStore.set(path, { bytes, contentType });
-      return `/api/audio/${path}`;
+    async putAudio(path, bytes, contentType) { return this.putFile('audio', path, bytes, contentType); },
+    async putFile(bucket, path, bytes, contentType) {
+      fileStore.set(`${bucket}/${path}`, { bytes, contentType });
+      return `/api/files/${bucket}/${path}`;
     },
   };
 }

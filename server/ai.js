@@ -1,7 +1,8 @@
 // Calls to Claude (script and frames) and ElevenLabs (voiceover).
 // Each falls back to canned output when its API key is missing, so the whole flow runs locally.
 
-import { mockScript, mockFrames, mockWords, mockWav } from './mock.js';
+import { mockScript, mockWords, mockWav } from './mock.js';
+import { ELEMENT_DOCS, EXAMPLE_SPEC, cleanSpec, fullSpec, retimedExample } from './spec.js';
 
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 
@@ -100,21 +101,30 @@ function wordsFromAlignment(a) {
   return words.map((w) => ({ ...w, start: +w.start.toFixed(2), end: +w.end.toFixed(2) }));
 }
 
-// ---------- Storyboard frames ----------
-export async function designFrames(env, brand, { script, words, previous, feedback }) {
-  if (!env.ANTHROPIC_API_KEY) return { frames: mockFrames(words, feedback), mock: true };
-  const task = `Task: design the storyboard for this video: 4 to 6 key frames, each one a still of the moment it covers,
-timed to the approved voiceover (use the word timings; frames cover the whole voiceover with no gaps).
-Each frame is HTML for a 1080x1920 canvas: one root <div> exactly 1080px by 1920px, inline styles only, no scripts,
-no external images (draw logos and shapes with HTML/CSS or inline SVG; use a clear placeholder box for a real logo or photo).
-Fonts: you may use Google Fonts families by name (they are preloaded: Noto Sans Hebrew, Heebo, Rubik, Assistant, Inter);
-use dir="rtl" for Hebrew. Respect the skill's safe zones and readability rules. Make it look like the brand's real frames.
-JSON shape: {"frames": [{"start": seconds, "end": seconds, "line": the words spoken in this frame, "description": one sentence in English on what animates, "html": "..."}]}`;
+// ---------- Storyboard frames (scene spec) ----------
+export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback }) {
+  if (!env.ANTHROPIC_API_KEY) {
+    const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd);
+    return { spec: fullSpec(brand, cleanSpec(scenes), { voice, voiceEnd }), mock: true };
+  }
+  const task = `Task: design this video as a scene spec. The spec is both the storyboard the customer approves
+(one still per scene) and the animation that gets rendered, so design real frames, timed to the approved voiceover:
+every element enters on the word it belongs to (use the word timings).
+
+${ELEMENT_DOCS}
+
+Here is a finished, approved video for reference, to show the level of detail and timing expected. It is for another
+brief: reuse the element types and the craft, not its content or layout, and make this video look clearly different.
+<example>
+${JSON.stringify(EXAMPLE_SPEC)}
+</example>
+
+JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in English for the customer on the idea}`;
   const timing = words.map((w) => `${w.w}@${w.start}-${w.end}`).join(' ');
-  let user = `Approved script:\n${script}\n\nWord timings (word@start-end seconds):\n${timing}`;
+  let user = `Approved script:\n${script}\n\nWord timings (word@start-end seconds):\n${timing}\n\nThe voice ends at ${voiceEnd}s.`;
   if (previous) {
-    user += `\n\nCurrent frames (JSON):\n${JSON.stringify(previous.map(({ id, ...f }) => ({ id, ...f })))}\n\nRequested changes:\n${feedback}\nRevise only what the changes ask for; keep the other frames as they are.`;
+    user += `\n\nCurrent spec:\n${JSON.stringify({ scenes: previous.scenes, overlays: previous.overlays })}\n\nRequested changes:\n${feedback}\nRevise only what the changes ask for; keep everything else exactly as it is.`;
   }
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
-  return { frames: result.frames.map((f, i) => ({ id: `f${i + 1}`, ...f })), usage };
+  return { spec: fullSpec(brand, cleanSpec(result), { voice, voiceEnd }), notes: result.notes, usage };
 }

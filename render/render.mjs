@@ -5,14 +5,15 @@ import { renderMedia, renderStill, selectComposition } from '@remotion/renderer'
 import { readFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-const specPath = process.argv[2] || 'specs/orens-site-manager.json';
-const outDir = process.argv[3] || 'out';
+const specPath = process.argv[2] || 'video/specs/orens-site-manager.json';
+const outDir = process.argv[3] || 'render/out';
 const only = process.argv[4]; // "stills" to skip the video
 mkdirSync(outDir, { recursive: true });
 const spec = JSON.parse(readFileSync(specPath, 'utf8'));
 const browserExecutable = process.env.BROWSER || undefined;
 
-const serveUrl = await bundle({ entryPoint: path.resolve('src/index.jsx') });
+const here = path.dirname(new URL(import.meta.url).pathname);
+const serveUrl = await bundle({ entryPoint: path.join(here, '../video/index.jsx'), publicDir: path.join(here, 'public') });
 const inputProps = { spec };
 const composition = await selectComposition({ serveUrl, id: 'Video', inputProps, browserExecutable });
 

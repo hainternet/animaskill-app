@@ -1,5 +1,5 @@
 // House motion curves and small helpers. All times are in seconds.
-import { Easing, interpolate, interpolateColors } from 'remotion';
+import { Easing, interpolate, interpolateColors, staticFile } from 'remotion';
 
 // "Land": AE influence out 10, in 92. Starts briskly, settles very softly.
 export const land = Easing.bezier(0.1, 0, 0.08, 1);
@@ -38,3 +38,6 @@ export function exitStyle(t, out) {
   const p = prog(t, out, 0.35, exitEase);
   return { opacity: 1 - p, transform: `translateY(${-24 * p}px)`, filter: `blur(${10 * p}px)` };
 }
+
+// Assets can be full URLs (the app, a render service) or names in the renderer's public folder.
+export const asset = (src) => (/^(https?:|data:|blob:|\/)/.test(src) ? src : staticFile(src));

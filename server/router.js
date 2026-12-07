@@ -6,7 +6,7 @@
 // Each stage includes brand.included_rounds free change rounds; further rounds use a credit.
 // Changes an admin makes while reviewing never count.
 
-import { makeDb, mockAudio } from './db.js';
+import { makeDb, mockFile } from './db.js';
 import { currentUser } from './auth.js';
 import { writeScript, voiceTakes, designFrames } from './ai.js';
 
@@ -41,8 +41,8 @@ async function route(request, env) {
   const db = makeDb(env);
 
   // Local audio (mock storage)
-  if (path.startsWith('/audio/') && db.kind === 'mock') {
-    const a = mockAudio(decodeURIComponent(path.slice('/audio/'.length)));
+  if (path.startsWith('/files/') && db.kind === 'mock') {
+    const a = mockFile(decodeURIComponent(path.slice('/files/'.length)));
     if (!a) return new Response('Not found', { status: 404 });
     return new Response(a.bytes, { headers: { 'content-type': a.contentType } });
   }
@@ -119,8 +119,9 @@ async function route(request, env) {
       if (next === 'voiceover') nextPayload = { text: payload.text, takes: await voiceTakes(env, db, brand, video.id, payload.text) };
       if (next === 'frames') {
         const script = (await approvedOutput(db, video.id, 'script')).payload.text;
-        const words = payload.takes[payload.picked].words;
-        nextPayload = { ...(await designFrames(env, brand, { script, words })), script, words, audio: payload.takes[payload.picked].url };
+        const take = payload.takes[payload.picked];
+        const voiceEnd = take.duration || take.words.at(-1)?.end || 0;
+        nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd })), script, words: take.words, voice: take.url, voiceEnd };
       }
       await db.update('items', { id: out.id }, { status: 'approved', payload });
       await db.insert('items', { video_id: video.id, kind: 'system', stage, author: 'system', payload: { text: approvedText(stage, payload) } });
@@ -210,7 +211,7 @@ async function route(request, env) {
   if (path === '/admin/brands' && method === 'GET') {
     const brands = await db.select('brands', {}, { order: 'created_at' });
     const out = [];
-    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required });
+    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required, tokens: b.tokens || null, logo_url: b.logo_url || null, music_url: b.music_url || null, music_volume: b.music_volume ?? 0.14 });
     return json(out);
   }
   if (path === '/admin/brands' && method === 'POST') {
@@ -220,6 +221,14 @@ async function route(request, env) {
   }
   if (seg[0] === 'admin' && seg[1] === 'brands' && seg[2] && method === 'PATCH') {
     const [b] = await db.update('brands', { id: seg[2] }, pick(body, BRAND_FIELDS));
+    return json(b);
+  }
+  if (seg[0] === 'admin' && seg[1] === 'brands' && seg[2] && seg[3] === 'upload' && method === 'POST') {
+    if (!['logo', 'music'].includes(body.kind) || !body.data) throw new HttpError(400, 'Choose a logo or music file.');
+    const bytes = Uint8Array.from(atob(body.data), (c) => c.charCodeAt(0));
+    const ext = (body.name || '').split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const url = await db.putFile('assets', `${seg[2]}/${body.kind}-${Date.now()}.${ext}`, bytes, body.contentType || 'application/octet-stream');
+    const [b] = await db.update('brands', { id: seg[2] }, { [`${body.kind}_url`]: url });
     return json(b);
   }
   if (path === '/admin/members' && method === 'GET') return json(await db.select('members', {}, { order: 'created_at' }));
@@ -241,7 +250,7 @@ async function route(request, env) {
 const outputStatus = (brand) => (brand.review_required ? 'pending' : 'published');
 const outputPayload = (brand, payload) => (brand.review_required ? payload : { ...payload, published_at: new Date().toISOString() });
 
-const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required'];
+const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music_url', 'music_volume'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
 // ---- helpers ----
@@ -256,7 +265,7 @@ async function regenerate(env, db, brand, video, stage, current, feedback, overr
     return { text, takes: await voiceTakes(env, db, brand, video.id, text), feedback };
   }
   if (stage === 'frames') {
-    const r = await designFrames(env, brand, { script: current.script, words: current.words, previous: current.frames, feedback });
+    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback });
     return { ...current, ...r };
   }
   throw new HttpError(400, 'Nothing to regenerate.');
@@ -265,9 +274,10 @@ async function regenerate(env, db, brand, video, stage, current, feedback, overr
 function describeFeedback(text, frameNotes, payload) {
   const parts = [];
   if (text) parts.push(text);
+  const scenes = payload.spec?.scenes || [];
   for (const [id, note] of Object.entries(frameNotes)) {
-    const idx = (payload.frames || []).findIndex((f) => f.id === id);
-    if (note) parts.push(`Frame ${idx + 1} (${id}): ${note}`);
+    const idx = scenes.findIndex((f) => f.id === id);
+    if (note) parts.push(`Scene ${idx + 1} ("${id}", ${scenes[idx]?.start}-${scenes[idx]?.end}s): ${note}`);
   }
   return parts.join('\n');
 }

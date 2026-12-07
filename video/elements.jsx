@@ -3,8 +3,8 @@
 // and `out` (exit time). Brand colours come from spec.brand, so the same library serves any client.
 
 import React from 'react';
-import { Img, staticFile } from 'remotion';
-import { prog, land, gravity, move, keys, clamp01, lerp, mix, exitStyle, exitEase } from './motion.js';
+import { Img } from 'remotion';
+import { prog, land, gravity, move, clamp01, lerp, mix, exitStyle, asset } from './motion.js';
 
 const segmenter = new Intl.Segmenter('he', { granularity: 'grapheme' });
 
@@ -55,7 +55,19 @@ export function Sweep({ el, t, brand }) {
   const dur = el.dur ?? Math.min(1.1, Math.max(0.45, n * 0.032));
   const p = ((t - el.at) / dur) * (n + W);
   const base = el.color || brand.text;
-  const hl = el.highlight || []; // [from, to) unit indices that take the accent colour
+  // highlight: a substring of the text (or [from, to) unit indices) that takes the accent colour
+  let hl = Array.isArray(el.highlight) ? el.highlight : [];
+  if (typeof el.highlight === 'string' && el.highlight) {
+    const flat = all.flat().map((u) => u.s);
+    for (let a = 0; a < flat.length && !hl.length; a++) {
+      let acc = '';
+      for (let b = a; b < flat.length; b++) {
+        acc += flat[b];
+        if (acc === el.highlight) { hl = [a, b + 1]; break; }
+        if (!el.highlight.startsWith(acc)) break;
+      }
+    }
+  }
   const tint = el.tint || brand.accent;
   let i = 0;
   return (
@@ -238,11 +250,16 @@ export function FormCard({ el, t, brand }) {
 }
 
 // ---------- Logo (as one piece, PNG kept at native size or smaller) ----------
-export function Logo({ el, t }) {
+export function Logo({ el, t, brand }) {
   const p = prog(t, el.at, 0.8);
   const hold = clamp01((t - el.at) / (el.hold || 2.5));
+  const src = el.src || brand.logo;
+  if (!src && brand.name) {
+    // No logo uploaded yet: a plain placeholder with the brand name, never a redrawn logo.
+    return <div style={{ fontFamily: brand.font, fontWeight: 800, fontSize: 64, color: brand.text, border: `3px dashed ${brand.muted}`, borderRadius: 16, padding: '24px 40px', opacity: p }}>{brand.name} logo</div>;
+  }
   return (
-    <Img src={staticFile(el.src || 'logo.png')} style={{ width: el.width || 480, opacity: p, filter: `blur(${(1 - p) * 12}px)`, transform: `scale(${lerp(0.96, 1, p) * lerp(1, 1.06, hold)})` }} />
+    <Img src={asset(src || 'logo.png')} style={{ width: el.width || 480, opacity: p, filter: `blur(${(1 - p) * 12}px)`, transform: `scale(${lerp(0.96, 1, p) * lerp(1, 1.06, hold)})` }} />
   );
 }
 
