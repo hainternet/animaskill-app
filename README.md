@@ -12,6 +12,9 @@ What's real in this POC:
   stills, drawn by the same Remotion components that render the final video.
 - **Animation** - its own approval step: the approved frames play in motion with the voice, and the customer approves
   them or asks for motion changes (with their own change rounds). Nothing is rendered before this approval.
+- **Music** - at the animation step the customer picks the video's track from the brand's library or searches free
+  music on Openverse (only CC0, public domain and CC BY tracks, which allow use in client videos). The chosen track is
+  copied into our storage, and CC BY tracks come with a credit line to paste into the post.
 - **Video** - "Approve and render" renders the MP4 with Remotion on AWS Lambda and delivers it in the chat
   (see `render/LAMBDA.md`). Without AWS set up, the render is simulated and the animation plays in the browser.
 - **Self-serve by default** - AI output goes straight to the customer. For a brand set to "check drafts first"

@@ -1,0 +1,74 @@
+// Free music search through Openverse (openly licensed audio from Jamendo, Freesound, Wikimedia Commons).
+// Only licences that work for client videos: CC0, public domain, and CC BY (credit the artist).
+// No NonCommercial (client work is commercial), no NoDerivatives (setting music to video adapts it),
+// no ShareAlike (it would force the client's video under the same open licence).
+
+const API = 'https://api.openverse.org/v1/audio/';
+const ALLOWED = new Set(['cc0', 'pdm', 'by']);
+
+const headers = (env) => ({
+  'User-Agent': 'Animaskill/0.1 (video studio; music search)',
+  ...(env.OPENVERSE_TOKEN ? { Authorization: `Bearer ${env.OPENVERSE_TOKEN}` } : {}),
+});
+
+const seconds = (d) => (d > 1000 ? Math.round(d / 1000) : Math.round(d || 0)); // Openverse gives milliseconds
+
+function toTrack(r) {
+  return {
+    id: r.id, title: r.title || 'Untitled', creator: r.creator || '', url: r.url,
+    license: r.license, licenseVersion: r.license_version, licenseUrl: r.license_url,
+    attribution: r.attribution || '', duration: seconds(r.duration), source: r.source || r.provider,
+    landing: r.foreign_landing_url, filetype: r.filetype,
+  };
+}
+
+export const needsCredit = (t) => t.license === 'by';
+
+export async function searchMusic(env, q, page = 1) {
+  if (env.OPENVERSE_MOCK) return mockResults(q);
+  const qs = new URLSearchParams({ q: q || 'background', category: 'music', license_type: 'commercial', page_size: '20', page: String(page), filter_dead: 'true', mature: 'false' });
+  const res = await fetch(`${API}?${qs}`, { headers: headers(env) });
+  if (!res.ok) throw new Error(`Music search is unavailable right now (${res.status}).`);
+  const data = await res.json();
+  return {
+    results: (data.results || []).map(toTrack).filter((t) => ALLOWED.has(t.license) && t.url).slice(0, 12),
+    more: (data.page_count || 1) > page,
+  };
+}
+
+// Copies the chosen track into our own storage, so the preview and the render never depend on the source site.
+export async function importTrack(env, db, videoId, openverseId) {
+  let t;
+  if (env.OPENVERSE_MOCK) t = mockResults('').results.find((x) => x.id === openverseId);
+  else {
+    const res = await fetch(`${API}${encodeURIComponent(openverseId)}/`, { headers: headers(env) });
+    if (!res.ok) throw new Error('That track is no longer available.');
+    t = toTrack(await res.json());
+  }
+  if (!t || !ALLOWED.has(t.license)) throw new Error('That track’s licence doesn’t allow use in client videos.');
+  const file = await fetch(new URL(t.url, 'http://localhost:8788'));
+  if (!file.ok) throw new Error('Couldn’t download that track. Try another one.');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length > 25e6) throw new Error('That track file is too large.');
+  const ext = (t.filetype || 'mp3').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'mp3';
+  const url = await db.putFile('assets', `${videoId}/music-${openverseId.slice(0, 8)}.${ext}`, bytes, file.headers.get('content-type') || 'audio/mpeg');
+  return {
+    url,
+    meta: {
+      source: 'openverse', title: t.title, creator: t.creator, license: t.license, licenseVersion: t.licenseVersion,
+      licenseUrl: t.licenseUrl, landing: t.landing, credit: needsCredit(t) ? t.attribution : '',
+    },
+  };
+}
+
+// Offline development only (OPENVERSE_MOCK=1): two fake results that point at a local file.
+function mockResults() {
+  const base = { creator: 'Demo Artist', duration: 95, source: 'jamendo', filetype: 'mp3', landing: 'https://openverse.org' };
+  return {
+    results: [
+      { ...base, id: 'mock-0001-upbeat', title: 'Upbeat Corporate (demo)', url: '/demo-music.mp3', license: 'cc0', licenseVersion: '1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', attribution: '' },
+      { ...base, id: 'mock-0002-calm', title: 'Calm Piano (demo)', url: '/demo-music.mp3', license: 'by', licenseVersion: '4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', attribution: '"Calm Piano" by Demo Artist is licensed under CC BY 4.0.' },
+    ],
+    more: false,
+  };
+}

@@ -169,8 +169,95 @@ const BUSY_TEXT = {
   publish: 'Publishing…',
   deliver: 'Delivering…',
   render: 'Starting the render…',
-  music: 'Setting the music…',
+  music: 'Adding the music…',
 };
+
+const LICENSE_LABEL = { cc0: 'CC0', pdm: 'Public domain', by: 'CC BY: credit needed' };
+const fmtDur = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
+
+function MusicCredit({ music }) {
+  const [copied, setCopied] = useState(false);
+  if (!music?.credit) return null;
+  return (
+    <div className="note" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span><strong>Music credit.</strong> This track is free to use as long as you credit the artist. Paste this line into the post's description:</span>
+      <code style={{ background: '#fff', padding: '8px 10px', borderRadius: 8, fontSize: 13 }}>{music.credit}</code>
+      <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => { navigator.clipboard?.writeText(music.credit); setCopied(true); }}>{copied ? 'Copied' : 'Copy credit'}</button>
+    </div>
+  );
+}
+
+function MusicChoice({ p, brand, canPick, busy, onPick }) {
+  const [open, setOpen] = useState(false);
+  const m = p.music_meta;
+  const label = m ? `${m.title}${m.creator ? ` · ${m.creator}` : ''}${m.license ? ` (${LICENSE_LABEL[m.license] || m.license})` : ''}` : 'No music';
+  return (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 14 }}><span className="small">Background music:</span> <strong>{label}</strong></span>
+        {canPick && <button className="btn ghost sm" disabled={!!busy} onClick={() => setOpen(true)}>♪ Choose music</button>}
+      </div>
+      {open && <MusicModal brand={brand} current={p.music_id} onClose={() => setOpen(false)} onPick={async (body) => { setOpen(false); await onPick(body); }} />}
+    </>
+  );
+}
+
+function MusicModal({ brand, current, onClose, onPick }) {
+  const library = brand?.music || [];
+  const [tab, setTab] = useState(library.length ? 'library' : 'search');
+  const [q, setQ] = useState('');
+  const [res, setRes] = useState(null);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState('');
+  const search = async (nextPage = 1) => {
+    setLoading(true); setErr('');
+    try {
+      const r = await api(`/music/search?q=${encodeURIComponent(q)}&page=${nextPage}`);
+      setRes(nextPage === 1 ? r : { ...r, results: [...(res?.results || []), ...r.results] });
+      setPage(nextPage);
+    } catch (e) { setErr(e.message); } finally { setLoading(false); }
+  };
+  const row = (key, title, sub, src, badge, onUse, active) => (
+    <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
+        <div className="tiny">{sub}{badge && <span style={{ marginLeft: 8, background: badge.startsWith('CC BY') ? 'var(--amber-soft)' : 'var(--green-soft)', color: badge.startsWith('CC BY') ? 'var(--amber)' : 'var(--green)', padding: '1px 8px', borderRadius: 999, fontWeight: 600 }}>{badge}</span>}</div>
+      </div>
+      {src && <audio src={src} controls preload="none" style={{ height: 32, width: 220 }} />}
+      <button className={`btn sm ${active ? '' : 'ghost'}`} onClick={onUse} disabled={active}>{active ? 'Chosen' : 'Use this'}</button>
+    </div>
+  );
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="display" style={{ fontSize: 22 }}>Choose music</span>
+          <button className="linkbtn" onClick={onClose}>Close</button>
+        </div>
+        <div className="actions">
+          {library.length > 0 && <button className={`btn sm ${tab === 'library' ? 'dark' : 'ghost'}`} onClick={() => setTab('library')}>{brand.name} music</button>}
+          <button className={`btn sm ${tab === 'search' ? 'dark' : 'ghost'}`} onClick={() => setTab('search')}>Search free music</button>
+          <button className="btn sm ghost" onClick={() => onPick({ track_id: null })} disabled={!current}>No music</button>
+        </div>
+        {tab === 'library' && <div>{library.map((t) => row(t.id, t.name, 'From your brand’s library', t.url, null, () => onPick({ track_id: t.id }), current === t.id))}</div>}
+        {tab === 'search' && (
+          <>
+            <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); search(1); }}>
+              <label className="field">Describe the mood or style<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. upbeat corporate, calm piano, energetic electronic" autoFocus /></label>
+              <button className="btn" style={{ flex: 'none' }} disabled={loading}>{loading ? 'Searching…' : 'Search'}</button>
+            </form>
+            <span className="tiny">Free music from Openverse, showing only tracks whose licence allows use in a business video. Tracks marked “CC BY” need a credit in the post, and you'll get the line to paste with your finished video.</span>
+            {err && <div className="err">{err}</div>}
+            {res && res.results.length === 0 && <span className="small">No tracks found. Try other words.</span>}
+            <div>{res?.results.map((t) => row(t.id, t.title, `${t.creator || 'Unknown artist'} · ${fmtDur(t.duration)} · ${t.source}`, t.url, LICENSE_LABEL[t.license], () => onPick({ openverse_id: t.id }), current === `ov:${t.id}`))}</div>
+            {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page + 1)}>More results</button>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function RenderStatus({ render, isAdmin, busy, onRetry }) {
   if (!render) return null;
@@ -217,6 +304,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
         <span style={{ fontWeight: 600 }}>Your video is ready 🎬</span>
         <div style={{ width: 300, aspectRatio: '9 / 16', borderRadius: 12, overflow: 'hidden' }}><Player {...playerProps(p.spec)} controls style={{ width: '100%', height: '100%' }} /></div>
         <span className="small">Demo mode: no render service is set up, so this plays the animation in the browser instead of an MP4 file.</span>
+        <MusicCredit music={p.music} />
       </div>
     );
   }
@@ -228,6 +316,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
           ? <><video src={p.url} controls style={{ width: 300, borderRadius: 12, background: '#000' }} /><a href={p.url} className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>Download MP4</a></>
           : <a href={p.url} target="_blank" rel="noreferrer" className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>Open the video</a>}
         {p.note && <span className="small">{p.note}</span>}
+        <MusicCredit music={p.music} />
       </div>
     );
   }
@@ -292,16 +381,8 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
         <span style={{ lineHeight: 1.5 }}>
           {it.status === 'approved' ? 'The approved animation.' : 'Here are your approved frames in motion. Watch it with the sound on, then approve it to get the final video file, or describe what to change in the movement.'}
         </span>
-        {canPickMusic && (
-          <label className="field" style={{ maxWidth: 420 }}>Background music
-            <select value={p.music_id || ''} disabled={!!busy} onChange={(e) => act('music', `/videos/${it.video_id}/music`, { track_id: e.target.value || null })}>
-              <option value="">No music</option>
-              {(brand?.music || []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-            {!(brand?.music || []).length && <span className="tiny" style={{ fontWeight: 400 }}>No tracks in the music library yet.</span>}
-          </label>
-        )}
-        {!canPickMusic && p.music_id && <span className="small">Music: {(brand?.music || []).find((m) => m.id === p.music_id)?.name || 'chosen track'}</span>}
+        <MusicChoice p={p} brand={brand} canPick={canPickMusic} busy={busy}
+          onPick={(body) => act('music', `/videos/${it.video_id}/music`, body)} />
         <div key={p.spec.music || 'none'} style={{ width: 320, aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
           <Player {...playerProps(p.spec)} controls initialFrame={Math.round((p.spec.scenes[0]?.end ?? 2) * p.spec.fps) - 6} style={{ width: '100%', height: '100%' }} />
         </div>

@@ -10,6 +10,7 @@ import { makeDb, mockFile } from './db.js';
 import { currentUser } from './auth.js';
 import { writeScript, voiceTakes, designFrames } from './ai.js';
 import { startRender, checkRender } from './render.js';
+import { searchMusic, importTrack } from './music.js';
 
 // The animation step is the frames in motion: the customer approves it before the MP4 is rendered.
 const AI_STAGES = ['script', 'voiceover', 'frames', 'animation'];
@@ -71,6 +72,11 @@ async function route(request, env) {
     return json({ email: user.email, role: user.role, brand: brand && (await brandSummary(db, brand)) });
   }
 
+  // ---- free music search (Openverse), for the animation step ----
+  if (path === '/music/search' && method === 'GET') {
+    return json(await searchMusic(env, (url.searchParams.get('q') || '').slice(0, 100), Number(url.searchParams.get('page')) || 1));
+  }
+
   // ---- videos ----
   if (path === '/videos' && method === 'GET') {
     const brandId = isAdmin ? url.searchParams.get('brand') : user.brand_id;
@@ -112,10 +118,18 @@ async function route(request, env) {
       if (video.stage !== 'animation') throw new HttpError(409, 'Music is chosen at the animation step.');
       const out = await latestOutput(db, video.id, 'animation');
       if (!out || out.status === 'approved') throw new HttpError(409, 'The animation is already approved.');
-      const track = body.track_id ? (brand.music || []).find((m) => m.id === body.track_id) : null;
-      if (body.track_id && !track) throw new HttpError(400, 'That track isn’t in this brand’s library.');
-      const spec = { ...out.payload.spec, music: track ? track.url : null, musicVolume: brand.music_volume ?? 0.14 };
-      await db.update('items', { id: out.id }, { payload: { ...out.payload, spec, music_id: track?.id || null } });
+      let music = null, meta = null, musicId = null;
+      if (body.openverse_id) {
+        try { ({ url: music, meta } = await importTrack(env, db, video.id, String(body.openverse_id))); }
+        catch (e) { throw new HttpError(400, e.message); }
+        musicId = `ov:${body.openverse_id}`;
+      } else if (body.track_id) {
+        const track = (brand.music || []).find((m) => m.id === body.track_id);
+        if (!track) throw new HttpError(400, 'That track isn’t in this brand’s library.');
+        music = track.url; musicId = track.id; meta = { source: 'library', title: track.name };
+      }
+      const spec = { ...out.payload.spec, music, musicVolume: brand.music_volume ?? 0.14 };
+      await db.update('items', { id: out.id }, { payload: { ...out.payload, spec, music_id: musicId, music_meta: meta } });
       return json(await videoDetail(db, video.id, isAdmin));
     }
 
@@ -310,7 +324,7 @@ async function advanceRender(env, db, video) {
   await db.update('videos', { id: video.id }, { render });
   if (render.status === 'done') {
     const anim = await approvedOutput(db, video.id, 'animation');
-    await db.insert('items', { video_id: video.id, kind: 'delivery', stage: 'done', author: 'system', payload: { url: render.url, spec: anim?.payload.spec, demo: !!render.demo } });
+    await db.insert('items', { video_id: video.id, kind: 'delivery', stage: 'done', author: 'system', payload: { url: render.url, spec: anim?.payload.spec, demo: !!render.demo, music: anim?.payload.music_meta || null } });
     await db.update('videos', { id: video.id }, { stage: 'done' });
   }
 }
