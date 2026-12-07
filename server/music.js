@@ -24,16 +24,28 @@ function toTrack(r) {
 
 export const needsCredit = (t) => t.license === 'by';
 
+// Asks Openverse for the allowed licences only, so every result is usable, and keeps
+// fetching pages until there are at least MIN results (or the search runs out).
+const MIN = 12;
 export async function searchMusic(env, q, page = 1) {
   if (env.OPENVERSE_MOCK) return mockResults(q);
-  const qs = new URLSearchParams({ q: q || 'background', category: 'music', license_type: 'commercial', page_size: '20', page: String(page), filter_dead: 'true', mature: 'false' });
-  const res = await fetch(`${API}?${qs}`, { headers: headers(env) });
-  if (!res.ok) throw new Error(`Music search is unavailable right now (${res.status}).`);
-  const data = await res.json();
-  return {
-    results: (data.results || []).map(toTrack).filter((t) => ALLOWED.has(t.license) && t.url).slice(0, 12),
-    more: (data.page_count || 1) > page,
-  };
+  const results = [];
+  let p = page, more = true;
+  while (results.length < MIN && more && p < page + 3) {
+    const qs = new URLSearchParams({ q: q || 'background', category: 'music', license: 'cc0,pdm,by', page_size: '20', page: String(p), filter_dead: 'true', mature: 'false' });
+    const res = await fetch(`${API}?${qs}`, { headers: headers(env) });
+    if (!res.ok) {
+      if (results.length) break;
+      throw new Error(`Music search is unavailable right now (${res.status}).`);
+    }
+    const data = await res.json();
+    for (const t of (data.results || []).map(toTrack)) {
+      if (ALLOWED.has(t.license) && t.url && !results.some((r) => r.id === t.id)) results.push(t);
+    }
+    more = (data.page_count || 1) > p;
+    p++;
+  }
+  return { results, more, nextPage: p };
 }
 
 // Copies the chosen track into our own storage, so the preview and the render never depend on the source site.
@@ -69,6 +81,6 @@ function mockResults() {
       { ...base, id: 'mock-0001-upbeat', title: 'Upbeat Corporate (demo)', url: '/demo-music.mp3', license: 'cc0', licenseVersion: '1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', attribution: '' },
       { ...base, id: 'mock-0002-calm', title: 'Calm Piano (demo)', url: '/demo-music.mp3', license: 'by', licenseVersion: '4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', attribution: '"Calm Piano" by Demo Artist is licensed under CC BY 4.0.' },
     ],
-    more: false,
+    more: false, nextPage: 2,
   };
 }

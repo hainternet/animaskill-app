@@ -214,8 +214,8 @@ function MusicModal({ brand, current, onClose, onPick }) {
     setLoading(true); setErr('');
     try {
       const r = await api(`/music/search?q=${encodeURIComponent(q)}&page=${nextPage}`);
-      setRes(nextPage === 1 ? r : { ...r, results: [...(res?.results || []), ...r.results] });
-      setPage(nextPage);
+      setRes(nextPage === 1 ? r : { ...r, results: [...(res?.results || []), ...r.results.filter((t) => !res?.results.some((x) => x.id === t.id))] });
+      setPage(r.nextPage || nextPage + 1);
     } catch (e) { setErr(e.message); } finally { setLoading(false); }
   };
   const row = (key, title, sub, src, badge, onUse, active) => (
@@ -251,7 +251,7 @@ function MusicModal({ brand, current, onClose, onPick }) {
             {err && <div className="err">{err}</div>}
             {res && res.results.length === 0 && <span className="small">No tracks found. Try other words.</span>}
             <div>{res?.results.map((t) => row(t.id, t.title, `${t.creator || 'Unknown artist'} · ${fmtDur(t.duration)} · ${t.source}`, t.url, LICENSE_LABEL[t.license], () => onPick({ openverse_id: t.id }), current === `ov:${t.id}`))}</div>
-            {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page + 1)}>More results</button>}
+            {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page)}>More results</button>}
           </>
         )}
       </div>
