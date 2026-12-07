@@ -6,7 +6,7 @@ import { Video } from '../video/Video.jsx';
 
 const STAGES = ['script', 'voiceover', 'frames', 'animation'];
 const STAGE_LABEL = { script: 'Script', voiceover: 'Voiceover', frames: 'Frames', animation: 'Video' };
-const AI = ['script', 'voiceover', 'frames'];
+const AI = ['script', 'voiceover', 'frames', 'animation'];
 const hasHebrew = (s) => /[֐-׿]/.test(s || '');
 const dirOf = (s) => (hasHebrew(s) ? 'rtl' : 'ltr');
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -130,12 +130,12 @@ export default function VideoView({ id, isAdmin, onChange }) {
         <div ref={endRef} />
       </div>
 
-      {AI.includes(stage) && (
+      {AI.includes(stage) && !video.render && (
         <div className="composer-wrap">
           <div className="composer">
             <textarea
               rows={1} value={text} dir="auto"
-              placeholder={isAdmin && latest?.status === 'pending' ? 'Tell the AI what to change in this draft' : stage === 'frames' ? 'Describe a change, or click a frame to note one' : 'Describe a change'}
+              placeholder={isAdmin && latest?.status === 'pending' ? 'Tell the AI what to change in this draft' : stage === 'frames' ? 'Describe a change, or click a frame to note one' : stage === 'animation' ? 'Describe a change in the motion, e.g. hold the 75% a little longer' : 'Describe a change'}
               disabled={!!busy || (!canAct && !(isAdmin && latest?.status === 'pending'))}
               onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChanges(); } }}
@@ -161,7 +161,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
 }
 
 const BUSY_TEXT = {
-  approve: 'Approved. Preparing the next step (this takes up to a minute)…',
+  approve: 'Approved. Preparing the next step (this can take up to a minute)…',
   changes: 'Working on your changes…',
   regen: 'Regenerating the draft…',
   publish: 'Publishing…',
@@ -282,6 +282,18 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame 
       </>
     );
   }
+  if (it.kind === 'animation') {
+    return (
+      <>
+        <span style={{ lineHeight: 1.5 }}>
+          {it.status === 'approved' ? 'The approved animation.' : 'Here are your approved frames in motion. Watch it with the sound on, then approve it to get the final video file, or describe what to change in the movement.'}
+        </span>
+        <div style={{ width: 320, aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
+          <Player {...playerProps(p.spec)} controls initialFrame={Math.round((p.spec.scenes[0]?.end ?? 2) * p.spec.fps) - 6} style={{ width: '100%', height: '100%' }} />
+        </div>
+      </>
+    );
+  }
   if (it.kind === 'frames') {
     const spec = p.spec;
     const noted = Object.entries(frameNotes).filter(([, v]) => v.trim());
@@ -301,7 +313,6 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame 
             </div>
           ))}
         </div>
-        <div className="actions"><button className="btn ghost sm" onClick={() => setOpenFrame?.({ spec, preview: true })}>▶ Preview the animation</button></div>
         {interactive && noted.map(([sid, n]) => (
           <div className="note" key={sid}><strong>Your note on frame {sceneLabel(sid)}:</strong> {n}</div>
         ))}
@@ -327,20 +338,6 @@ function SceneThumb({ spec, scene, noted, onClick, big }) {
 
 function FrameModal({ open, editable, note, onSave, onClose }) {
   const [val, setVal] = useState(note);
-  if (open.preview) {
-    return (
-      <div className="modal" onClick={onClose}>
-        <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ width: 'auto' }}>
-          <div className="big"><Player {...playerProps(open.spec)} controls autoPlay style={{ width: '100%', height: '100%', borderRadius: 12, overflow: 'hidden' }} /></div>
-          <div className="modal-side" style={{ maxWidth: 260 }}>
-            <span className="display" style={{ fontSize: 20 }}>Animation preview</span>
-            <span className="small" style={{ lineHeight: 1.5 }}>This is how the approved frames will move. The final video is rendered in full quality after you approve.</span>
-            <button className="linkbtn" style={{ marginTop: 'auto', alignSelf: 'flex-start' }} onClick={onClose}>Close</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
   const { spec, scene, index } = open;
   const lines = scene.elements.filter((e) => e.type === 'text' || e.type === 'stamp' || e.type === 'chip').map((e) => e.text).join(' · ');
   return (
@@ -379,10 +376,11 @@ function Approve({ it, busy, act, take, frameNotes }) {
     return (
       <div className="actions">
         {notes > 0 && <button className="btn ghost" disabled={!!busy} onClick={() => document.querySelector('.composer .send')?.click()}>Send changes ({notes})</button>}
-        <button className="btn" disabled={!!busy || notes > 0} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve and animate</button>
+        <button className="btn" disabled={!!busy || notes > 0} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve frames</button>
       </div>
     );
   }
+  if (it.kind === 'animation') return <div className="actions"><button className="btn" disabled={!!busy} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve and render</button><span className="small">or describe a change in the motion below</span></div>;
   return null;
 }
 

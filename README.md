@@ -1,7 +1,7 @@
 # Animaskill app (POC)
 
 The customer workspace for Animaskill: a customer pastes a script or brief, and the video moves through
-**script → voiceover → frames → animation**. The AI makes each step from the brand's motion skill,
+**script → voiceover → frames → animation**, then the final MP4. The AI makes each step from the brand's motion skill,
 and the customer approves it or asks for changes, on their own.
 
 What's real in this POC:
@@ -9,8 +9,10 @@ What's real in this POC:
 - **Script** - written by Claude from the brand's skill.
 - **Voiceover** - two ElevenLabs takes in the brand's voice, with word timings.
 - **Frames** - Claude designs the video as a scene spec timed to the approved take. The app shows it as storyboard
-  stills and a live animation preview, using the same Remotion components that render the final video.
-- **Video** - "Approve and animate" renders the MP4 with Remotion on AWS Lambda and delivers it in the chat
+  stills, drawn by the same Remotion components that render the final video.
+- **Animation** - its own approval step: the approved frames play in motion with the voice, and the customer approves
+  them or asks for motion changes (with their own change rounds). Nothing is rendered before this approval.
+- **Video** - "Approve and render" renders the MP4 with Remotion on AWS Lambda and delivers it in the chat
   (see `render/LAMBDA.md`). Without AWS set up, the render is simulated and the animation plays in the browser.
 - **Self-serve by default** - AI output goes straight to the customer. For a brand set to "check drafts first"
   (in Brands), each output waits in your review queue until you publish it; there you can edit the script,
@@ -37,7 +39,7 @@ To use the real AI locally, copy `.dev.vars.example` to `.dev.vars` and add `ANT
 
 ## Set it up for real (Supabase + Cloudflare)
 
-1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql` and `003_render.sql`.
+1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql`, `003_render.sql` and `004_animation_step.sql`.
    Under Authentication → URL configuration, set the site URL to your Pages address.
 2. **Add yourself and the first brand** (SQL editor):
    ```sql

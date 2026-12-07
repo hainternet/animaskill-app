@@ -11,9 +11,10 @@ import { currentUser } from './auth.js';
 import { writeScript, voiceTakes, designFrames } from './ai.js';
 import { startRender, checkRender } from './render.js';
 
-const AI_STAGES = ['script', 'voiceover', 'frames'];
-const KIND_FOR = { script: 'script', voiceover: 'voiceover', frames: 'frames' };
-const NEXT = { script: 'voiceover', voiceover: 'frames', frames: 'animation' };
+// The animation step is the frames in motion: the customer approves it before the MP4 is rendered.
+const AI_STAGES = ['script', 'voiceover', 'frames', 'animation'];
+const KIND_FOR = { script: 'script', voiceover: 'voiceover', frames: 'frames', animation: 'animation' };
+const NEXT = { script: 'voiceover', voiceover: 'frames', frames: 'animation', animation: 'animation' };
 
 class HttpError extends Error {
   constructor(status, message, code) {
@@ -109,8 +110,9 @@ async function route(request, env) {
     if (seg[2] === 'render' && method === 'POST') {
       if (!isAdmin) throw new HttpError(403, 'Admins only.');
       if (video.stage !== 'animation') throw new HttpError(409, 'This video isn’t waiting for a render.');
-      const frames = await approvedOutput(db, video.id, 'frames');
-      await kickRender(env, db, video.id, frames.payload.spec);
+      const anim = await approvedOutput(db, video.id, 'animation');
+      if (!anim) throw new HttpError(409, 'The animation isn’t approved yet.');
+      await kickRender(env, db, video.id, anim.payload.spec);
       return json(await videoDetail(db, video.id, true));
     }
 
@@ -118,6 +120,7 @@ async function route(request, env) {
       const stage = video.stage;
       if (!AI_STAGES.includes(stage)) throw new HttpError(400, 'Nothing to approve right now.');
       const out = await latestOutput(db, video.id, stage);
+      if (out?.status === 'approved') throw new HttpError(409, 'This step is already approved.');
       if (!out || out.status !== 'published') throw new HttpError(409, 'Your designer is still reviewing this step.');
       const payload = { ...out.payload };
       if (stage === 'voiceover') {
@@ -135,10 +138,11 @@ async function route(request, env) {
         const voiceEnd = take.duration || take.words.at(-1)?.end || 0;
         nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd })), script, words: take.words, voice: take.url, voiceEnd };
       }
+      if (stage === 'frames') nextPayload = { spec: payload.spec, script: payload.script, words: payload.words, voice: payload.voice, voiceEnd: payload.voiceEnd };
       await db.update('items', { id: out.id }, { status: 'approved', payload });
       await db.insert('items', { video_id: video.id, kind: 'system', stage, author: 'system', payload: { text: approvedText(stage, payload) } });
       await db.update('videos', { id: video.id }, { stage: next });
-      if (next === 'animation') await kickRender(env, db, video.id, payload.spec);
+      if (stage === 'animation') await kickRender(env, db, video.id, payload.spec);
       if (nextPayload) await db.insert('items', { video_id: video.id, kind: KIND_FOR[next], stage: next, status: outputStatus(brand), payload: outputPayload(brand, nextPayload) });
       return json(await videoDetail(db, video.id, isAdmin));
     }
@@ -147,6 +151,7 @@ async function route(request, env) {
       const stage = video.stage;
       if (!AI_STAGES.includes(stage)) throw new HttpError(400, 'Changes are closed for this video.');
       const out = await latestOutput(db, video.id, stage);
+      if (out?.status === 'approved') throw new HttpError(409, 'This step is already approved.');
       if (!out || out.status !== 'published') throw new HttpError(409, 'Your designer is still reviewing this step.');
       const text = (body.text || '').trim();
       const frameNotes = body.frameNotes || {};
@@ -284,8 +289,8 @@ async function advanceRender(env, db, video) {
   catch (e) { console.error(e); return; }
   await db.update('videos', { id: video.id }, { render });
   if (render.status === 'done') {
-    const frames = await approvedOutput(db, video.id, 'frames');
-    await db.insert('items', { video_id: video.id, kind: 'delivery', stage: 'done', author: 'system', payload: { url: render.url, spec: frames?.payload.spec, demo: !!render.demo } });
+    const anim = await approvedOutput(db, video.id, 'animation');
+    await db.insert('items', { video_id: video.id, kind: 'delivery', stage: 'done', author: 'system', payload: { url: render.url, spec: anim?.payload.spec, demo: !!render.demo } });
     await db.update('videos', { id: video.id }, { stage: 'done' });
   }
 }
@@ -301,6 +306,10 @@ async function regenerate(env, db, brand, video, stage, current, feedback, overr
   }
   if (stage === 'frames') {
     const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback });
+    return { ...current, ...r };
+  }
+  if (stage === 'animation') {
+    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback, motionOnly: true });
     return { ...current, ...r };
   }
   throw new HttpError(400, 'Nothing to regenerate.');
@@ -320,7 +329,8 @@ function describeFeedback(text, frameNotes, payload) {
 function approvedText(stage, payload) {
   if (stage === 'script') return 'Script approved.';
   if (stage === 'voiceover') return `Voiceover approved: take ${payload.picked + 1}.`;
-  return 'Frames approved. Rendering your video now.';
+  if (stage === 'frames') return 'Frames approved.';
+  return 'Animation approved. Rendering your video now.';
 }
 
 async function latestOutput(db, videoId, stage) {
@@ -351,7 +361,8 @@ async function videoSummary(db, v, isAdmin) {
   const pending = items.some((i) => i.status === 'pending');
   let status;
   if (v.stage === 'done') status = 'Done';
-  else if (v.stage === 'animation') status = 'Animating';
+  else if (v.render?.status === 'rendering') status = 'Rendering';
+  else if (v.render?.status === 'failed') status = isAdmin ? 'Render failed' : 'Rendering';
   else if (pending) status = isAdmin ? 'To review' : 'In review';
   else status = isAdmin ? 'With customer' : 'Your turn';
   return { id: v.id, title: v.title, stage: v.stage, status, brand_id: v.brand_id, created_at: v.created_at };
@@ -364,7 +375,7 @@ async function videoDetail(db, videoId, isAdmin) {
   const waiting = items.some((i) => i.status === 'pending');
   if (!isAdmin) {
     // Customers never see drafts, or drafts that were replaced before publishing.
-    items = items.filter((i) => i.status === 'published' || i.status === 'approved' || (i.status === 'superseded' && i.payload.published_at) || !['script', 'voiceover', 'frames'].includes(i.kind));
+    items = items.filter((i) => i.status === 'published' || i.status === 'approved' || (i.status === 'superseded' && i.payload.published_at) || !['script', 'voiceover', 'frames', 'animation'].includes(i.kind));
     items = items.map(({ payload, ...rest }) => ({ ...rest, payload: stripInternal(payload) }));
   }
   return {

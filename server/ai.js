@@ -102,7 +102,7 @@ function wordsFromAlignment(a) {
 }
 
 // ---------- Storyboard frames (scene spec) ----------
-export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback }) {
+export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback, motionOnly }) {
   if (!env.ANTHROPIC_API_KEY) {
     const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd);
     return { spec: fullSpec(brand, cleanSpec(scenes), { voice, voiceEnd }), mock: true };
@@ -124,6 +124,7 @@ JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in Englis
   let user = `Approved script:\n${script}\n\nWord timings (word@start-end seconds):\n${timing}\n\nThe voice ends at ${voiceEnd}s.`;
   if (previous) {
     user += `\n\nCurrent spec:\n${JSON.stringify({ scenes: previous.scenes, overlays: previous.overlays })}\n\nRequested changes:\n${feedback}\nRevise only what the changes ask for; keep everything else exactly as it is.`;
+    if (motionOnly) user += `\nThe frames are already approved: these are notes on the motion. Change timing, holds, entrance order, transitions, moves and exits only. Keep every frame's design (texts, layout, colours, sizes) as it is unless a note asks otherwise.`;
   }
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
   return { spec: fullSpec(brand, cleanSpec(result), { voice, voiceEnd }), notes: result.notes, usage };
