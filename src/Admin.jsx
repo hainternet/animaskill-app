@@ -82,6 +82,9 @@ export function Brands({ brands, onChange }) {
             <input type="checkbox" checked={!!editing.review_required} onChange={(e) => setEditing({ ...editing, review_required: e.target.checked })} />
             Check this brand’s drafts before the customer sees them (off = fully self-serve)
           </label>
+          <label className="field">Website (product photos, names and prices are pulled from it)
+            <input value={editing.site_url || ''} placeholder="https://www.example.co.il" onChange={(e) => setEditing({ ...editing, site_url: e.target.value })} />
+          </label>
           <label className="field">Element pack (the brand's own scenes, elements and transitions in the renderer)
             <select value={editing.pack || 'orens'} onChange={(e) => setEditing({ ...editing, pack: e.target.value })}>
               {packs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

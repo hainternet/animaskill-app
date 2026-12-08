@@ -11,6 +11,8 @@ import { currentUser } from './auth.js';
 import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVoice } from './ai.js';
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
+import { randomProducts } from './products.js';
+import { packOf } from './spec.js';
 import { FORMATS, formatOf } from './formats.js';
 import { videoCosts } from './costs.js';
 import { packList } from './spec.js';
@@ -192,9 +194,13 @@ async function route(request, env) {
         const script = (await approvedOutput(db, video.id, 'script')).payload.text;
         const take = payload.takes[payload.picked];
         const voiceEnd = take.duration || take.words.at(-1)?.end || 0;
-        nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd, format: formatOf(video.format) })), script, words: take.words, voice: take.url, voiceEnd };
+        // Brands that sell products (their pack has product elements) get a few random products from their site;
+        // Claude shows them only if the script is about the store.
+        const pull = packOf(brand).types.includes('product') ? await randomProducts(db, brand, video.id) : { products: [] };
+        const products = pull.products, productSource = pull.source;
+        nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd, format: formatOf(video.format), products, productSource })), script, words: take.words, voice: take.url, voiceEnd, products, productSource };
       }
-      if (stage === 'frames') nextPayload = { spec: payload.spec, script: payload.script, words: payload.words, voice: payload.voice, voiceEnd: payload.voiceEnd };
+      if (stage === 'frames') nextPayload = { spec: payload.spec, script: payload.script, words: payload.words, voice: payload.voice, voiceEnd: payload.voiceEnd, products: payload.products, productSource: payload.productSource };
       await db.update('items', { id: out.id }, { status: 'approved', payload });
       await db.insert('items', { video_id: video.id, kind: 'system', stage, author: 'system', payload: { text: approvedText(stage, payload) } });
       await db.update('videos', { id: video.id }, { stage: next });
@@ -358,7 +364,7 @@ const outputPayload = (brand, payload) => (brand.review_required ? payload : { .
 
 let costEnv = {}; // prices for cost figures (set per request)
 
-const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume', 'pack'];
+const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume', 'pack', 'site_url'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
 // ---- helpers ----
@@ -406,12 +412,12 @@ async function regenerate(env, db, brand, video, stage, current, feedback, overr
     return { text: r.voice, settings: r.settings, takes, feedback, notes: r.notes, usage: r.usage };
   }
   if (stage === 'frames') {
-    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback, format: formatOf(video.format) });
+    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback, format: formatOf(video.format), products: current.products, productSource: current.productSource });
     return { ...current, ...r };
   }
   if (stage === 'animation') {
     const prev = current.spec;
-    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: prev, feedback, motionOnly: true });
+    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: prev, feedback, motionOnly: true, products: current.products, productSource: current.productSource });
     const musicVolume = r.musicVolume ?? prev.musicVolume;
     // The chosen music always carries over; only its volume can change here.
     const spec = r.musicOnly ? { ...prev, musicVolume } : { ...r.spec, music: prev.music, musicVolume };

@@ -34,6 +34,13 @@ export function seedMock(memory, env) {
     color: '#000000',
     accent: '#D93A1E',
     pack: 'pazsport',
+    site_url: 'https://www.pazsport.co.il',
+    demo_products: [
+      { name: 'נעלי Samba OG אדידס Adidas', price: 399, src: 'demo/paz/samba.webp', cutout: true },
+      { name: 'נעלי Cloudtilt Remix און קלאוד On Cloud', price: 499, src: 'demo/paz/cloudtilt.webp', cutout: true },
+      { name: 'נעלי אולסטאר גבוהות Chuck Taylor All Star Hi קונברס Converse', price: 249, src: 'demo/paz/converse.webp', cutout: true },
+      { name: 'נעלי Excursion TR18 Wide סאקוני Saucony', price: 389, src: 'demo/paz/saucony.webp', cutout: true },
+    ],
     skill_md: SKILLS['pazsport-brand-motion'] || '',
     voice_id: null,
     plan_videos: 4,

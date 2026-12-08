@@ -2,6 +2,7 @@
 // Each falls back to canned output when its API key is missing, so the whole flow runs locally.
 
 import { mockScript, mockWords, mockWav } from './mock.js';
+import { productBrief } from './products.js';
 import { elementDocs, exampleSpec, cleanSpec, fullSpec, retimedExample, packOf } from './spec.js';
 import { FORMATS, formatOf } from './formats.js';
 
@@ -198,11 +199,25 @@ function mockMusicVolume(feedback, current) {
   return null;
 }
 
-export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback, motionOnly, format }) {
+// Demo mode (no Claude key): put the pulled products into the example's product slots, in order.
+function withProducts(spec, products) {
+  if (!products?.length) return spec;
+  let i = 0;
+  const map = new Map();
+  const swap = (el) => {
+    if (!el.src || !/demo\/paz\//.test(el.src)) return el;
+    if (!map.has(el.src)) map.set(el.src, products[i++ % products.length]);
+    const p = map.get(el.src);
+    return { ...el, src: p.src, ...(el.name ? { name: p.name } : {}) };
+  };
+  return { ...spec, scenes: spec.scenes.map((s) => ({ ...s, elements: s.elements.map(swap) })) };
+}
+
+export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback, motionOnly, format, products, productSource }) {
   format = formatOf(format || previous?.format);
   const pack = packOf(brand);
   if (!env.ANTHROPIC_API_KEY) {
-    const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd, format, pack);
+    const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : withProducts(retimedExample(voiceEnd, format, pack), products);
     const vol = motionOnly ? mockMusicVolume(feedback, previous?.musicVolume ?? 0.14) : null;
     return { spec: fullSpec(brand, cleanSpec(scenes, pack), { voice, voiceEnd, format }), musicVolume: vol, musicOnly: vol != null, mock: true };
   }
@@ -221,7 +236,7 @@ ${JSON.stringify(exampleSpec(pack))}
 
 JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in English for the customer on the idea}`;
   const timing = words.map((w) => `${w.w}@${w.start}-${w.end}`).join(' ');
-  let user = `Approved script:\n${script}\n\nWord timings (word@start-end seconds):\n${timing}\n\nThe voice ends at ${voiceEnd}s.`;
+  let user = `Approved script:\n${script}\n\nWord timings (word@start-end seconds):\n${timing}\n\nThe voice ends at ${voiceEnd}s.${productBrief(products, productSource)}`;
   if (previous) {
     user += `\n\nCurrent spec:\n${JSON.stringify({ scenes: previous.scenes, overlays: previous.overlays })}\n\nRequested changes:\n${feedback}\nRevise only what the changes ask for; keep everything else exactly as it is.`;
     if (motionOnly) {
