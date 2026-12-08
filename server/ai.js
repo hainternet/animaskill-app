@@ -6,6 +6,20 @@ import { ELEMENT_DOCS, EXAMPLE_SPEC, cleanSpec, fullSpec, retimedExample } from 
 
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 
+// An error from Claude or ElevenLabs: customers see a plain message, the full detail goes to the server log.
+export class ServiceError extends Error {
+  constructor(service, status, detail) {
+    super(friendly(service, status, detail));
+    this.status = 502;
+    this.detail = `${service} ${status}: ${detail}`;
+  }
+}
+function friendly(service, status, detail) {
+  if (status === 429 || /rate.?limit|overloaded|quota/i.test(detail)) return 'We’re very busy right now. Please try again in a minute.';
+  if (service === 'ElevenLabs') return 'We couldn’t record the voiceover just now. Please try again in a minute. If it keeps happening, contact the studio.';
+  return 'Something went wrong while preparing this step. Please try again in a minute. If it keeps happening, contact the studio.';
+}
+
 async function claudeJson(env, system, user) {
   const res = await fetch(CLAUDE_URL, {
     method: 'POST',
@@ -21,11 +35,11 @@ async function claudeJson(env, system, user) {
       messages: [{ role: 'user', content: user }],
     }),
   });
-  if (!res.ok) throw new Error(`Claude: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new ServiceError('Claude', res.status, await res.text());
   const data = await res.json();
   const text = data.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const json = text.match(/\{[\s\S]*\}/);
-  if (!json) throw new Error('Claude did not return JSON');
+  if (!json) throw new ServiceError('Claude', 200, 'reply had no JSON');
   return { result: JSON.parse(json[0]), usage: data.usage };
 }
 
@@ -73,7 +87,7 @@ export async function voiceTakes(env, db, brand, videoId, text) {
         body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v4', seed: 1000 + i * 37 }),
       },
     );
-    if (!res.ok) throw new Error(`ElevenLabs: ${res.status} ${await res.text()}`);
+    if (!res.ok) throw new ServiceError('ElevenLabs', res.status, await res.text());
     const data = await res.json();
     const bytes = Uint8Array.from(atob(data.audio_base64), (c) => c.charCodeAt(0));
     const url = await db.putAudio(`${videoId}/take-${Date.now()}-${i + 1}.mp3`, bytes, 'audio/mpeg');

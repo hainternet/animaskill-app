@@ -32,8 +32,11 @@ export async function handle(request, env) {
   try {
     return await route(request, env);
   } catch (e) {
-    if (!(e instanceof HttpError)) console.error(e);
-    return json({ error: e.message, code: e.code }, e.status || 500);
+    if (e.detail) console.error(`[${new Date().toISOString()}] ${e.detail}`);
+    else if (!(e instanceof HttpError)) console.error(e);
+    // Unexpected errors never show their raw text to the customer.
+    const message = e instanceof HttpError || e.detail ? e.message : 'Something went wrong. Please try again, and contact the studio if it keeps happening.';
+    return json({ error: message, code: e.code }, e.status || 500);
   }
 }
 
