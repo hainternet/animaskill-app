@@ -50,7 +50,18 @@ async function route(request, env) {
   if (path.startsWith('/files/') && db.kind === 'mock') {
     const a = mockFile(decodeURIComponent(path.slice('/files/'.length)));
     if (!a) return new Response('Not found', { status: 404 });
-    return new Response(a.bytes, { headers: { 'content-type': a.contentType } });
+    // Players fetch audio in ranges so they can seek; without 206 replies the preview can't play the voice.
+    const size = a.bytes.length;
+    const m = /bytes=(\d*)-(\d*)/.exec(request.headers.get('range') || '');
+    const base = { 'content-type': a.contentType, 'accept-ranges': 'bytes' };
+    if (!m) return new Response(a.bytes, { headers: { ...base, 'content-length': String(size) } });
+    let start = m[1] ? +m[1] : size - +m[2];
+    let end = m[1] && m[2] ? +m[2] : size - 1;
+    if (start >= size || start < 0) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
+    end = Math.min(end, size - 1);
+    return new Response(a.bytes.slice(start, end + 1), {
+      status: 206, headers: { ...base, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) },
+    });
   }
 
   if (path === '/config') {

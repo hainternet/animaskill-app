@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { api } from './api.js';
 import { BrandMark } from './App.jsx';
 import { Thumbnail, Player } from '@remotion/player';
+import { prefetch } from 'remotion';
 import { Video } from '../video/Video.jsx';
 
 const STAGES = ['script', 'voiceover', 'frames', 'animation'];
@@ -303,7 +304,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
     return (
       <div className="card">
         <span style={{ fontWeight: 600 }}>Your video is ready 🎬</span>
-        <div style={{ width: 300, aspectRatio: '9 / 16', borderRadius: 12, overflow: 'hidden' }}><Player {...playerProps(p.spec)} controls style={{ width: '100%', height: '100%' }} /></div>
+        <div style={{ width: 300, aspectRatio: '9 / 16', borderRadius: 12, overflow: 'hidden' }}><PreviewPlayer spec={p.spec} /></div>
         <span className="small">Demo mode: no render service is set up, so this plays the animation in the browser instead of an MP4 file.</span>
         <MusicCredit music={p.music} />
       </div>
@@ -390,7 +391,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
     return (
       <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <div key={p.spec.music || 'none'} style={{ width: 300, flex: 'none', aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
-          <Player {...playerProps(p.spec)} controls initialFrame={Math.round((p.spec.scenes[0]?.end ?? 2) * p.spec.fps) - 6} style={{ width: '100%', height: '100%' }} />
+          <PreviewPlayer spec={p.spec} initialFrame={Math.round((p.spec.scenes[0]?.end ?? 2) * p.spec.fps) - 6} />
         </div>
         <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 18 }}>
           <span style={{ lineHeight: 1.5 }}>
@@ -433,9 +434,35 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
 
 const stillFrame = (spec, sc) => Math.max(0, Math.round((sc.end - 0.15) * spec.fps) - 1);
 const playerProps = (spec) => ({
-  component: Video, inputProps: { spec }, compositionWidth: spec.width, compositionHeight: spec.height,
+  component: Video, inputProps: { spec }, compositionWidth: spec.width, compositionHeight: spec.height, acknowledgeRemotionLicense: true,
   fps: spec.fps, durationInFrames: Math.round(spec.duration * spec.fps),
 });
+
+// Loads the voice and music before the preview can play, with an indication while it does.
+function PreviewPlayer({ spec, ...rest }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    setReady(false);
+    const srcs = [spec.voice, spec.music].filter(Boolean);
+    const jobs = srcs.map((src) => prefetch(src, { method: 'blob-url' }));
+    let live = true;
+    Promise.allSettled(jobs.map((j) => j.waitUntilDone())).then(() => live && setReady(true));
+    return () => { live = false; jobs.forEach((j) => j.free()); };
+  }, [spec.voice, spec.music]);
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      {ready
+        ? <Player {...playerProps(spec)} controls {...rest} style={{ width: '100%', height: '100%' }} />
+        : <Thumbnail {...playerProps(spec)} frameToDisplay={rest.initialFrame || 0} style={{ width: '100%', height: '100%' }} />}
+      {!ready && (
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, background: 'rgba(20,21,26,0.55)', color: '#fff', fontSize: 15, fontWeight: 600 }}>
+          <span className="dots"><span style={{ background: '#fff' }} /><span style={{ background: '#fff' }} /><span style={{ background: '#fff' }} /></span>
+          Loading the sound…
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SceneThumb({ spec, scene, noted, onClick, big }) {
   return (
