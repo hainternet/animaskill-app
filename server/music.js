@@ -32,8 +32,19 @@ export const needsCredit = (t) => t.license === 'by';
 // Asks Openverse for the allowed licences only, so every result is usable, and keeps
 // fetching pages until there are at least MIN results (or the search runs out).
 const MIN = 12;
+const cache = new Map();
 export async function searchMusic(env, q, page = 1) {
   if (env.OPENVERSE_MOCK) return mockResults(q);
+  const key = `${q}|${page}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.t < 600000) return hit.v;
+  const v = await searchOpenverse(env, q, page);
+  cache.set(key, { t: Date.now(), v });
+  if (cache.size > 200) cache.delete(cache.keys().next().value);
+  return v;
+}
+
+async function searchOpenverse(env, q, page) {
   const results = [];
   let p = page, more = true;
   while (results.length < MIN && more && p < page + 3) {

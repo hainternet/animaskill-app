@@ -209,6 +209,7 @@ function MusicCredit({ music }) {
 
 function MusicChoice({ p, brand, canPick, busy, onPick }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (canPick) searchMusicCached(MUSIC_CATEGORIES[0][1]).catch(() => {}); }, [canPick]);
   const m = p.music_meta;
   const label = m ? `${m.title}${m.creator ? ` · ${m.creator}` : ''}${m.license ? ` (${LICENSE_LABEL[m.license] || m.license})` : ''}` : 'No music';
   return (
@@ -238,12 +239,24 @@ function VolumeSlider({ value, busy, disabled, onCommit }) {
   );
 }
 
+// Single words: Openverse matches every word, so two-word searches return far fewer tracks.
 const MUSIC_CATEGORIES = [
-  ['Upbeat', 'upbeat positive'], ['Corporate', 'corporate business'], ['Inspiring', 'inspiring motivational'],
-  ['Calm', 'calm relaxing'], ['Happy', 'happy cheerful'], ['Energetic', 'energetic powerful'],
-  ['Cinematic', 'cinematic epic'], ['Electronic', 'electronic'], ['Acoustic', 'acoustic guitar'],
-  ['Piano', 'piano'], ['Hip hop', 'hip hop beat'], ['Lo-fi', 'lofi chill'],
+  ['Upbeat', 'upbeat'], ['Corporate', 'corporate'], ['Inspiring', 'inspiring'], ['Calm', 'calm'],
+  ['Happy', 'happy'], ['Energetic', 'energetic'], ['Cinematic', 'cinematic'], ['Electronic', 'electronic'],
+  ['Acoustic', 'acoustic'], ['Piano', 'piano'], ['Hip hop', 'hip hop'], ['Lo-fi', 'lofi'],
 ];
+
+// Search results are kept for 10 minutes, so categories you've opened come back instantly.
+const musicCache = new Map();
+function searchMusicCached(query, page = 1) {
+  const key = `${query}|${page}`;
+  const hit = musicCache.get(key);
+  if (hit && Date.now() - hit.t < 600000) return hit.p;
+  const p = api(`/music/search?q=${encodeURIComponent(query)}&page=${page}`);
+  musicCache.set(key, { t: Date.now(), p });
+  p.catch(() => musicCache.delete(key));
+  return p;
+}
 
 function MusicModal({ brand, current, onClose, onPick }) {
   const library = brand?.music || [];
@@ -257,7 +270,7 @@ function MusicModal({ brand, current, onClose, onPick }) {
   const search = async (nextPage = 1, query = q) => {
     setLoading(true); setErr('');
     try {
-      const r = await api(`/music/search?q=${encodeURIComponent(query)}&page=${nextPage}`);
+      const r = await searchMusicCached(query, nextPage);
       setRes(nextPage === 1 ? r : { ...r, results: [...(res?.results || []), ...r.results.filter((t) => !res?.results.some((x) => x.id === t.id))] });
       setPage(r.nextPage || nextPage + 1);
     } catch (e) { setErr(e.message); } finally { setLoading(false); }
@@ -302,7 +315,8 @@ function MusicModal({ brand, current, onClose, onPick }) {
             </form>
             <span className="tiny">Free music from Openverse, showing only tracks whose licence allows use in a business video. Tracks marked “CC BY” need a credit in the post, and you'll get the line to paste with your finished video.</span>
             {err && <div className="err">{err}</div>}
-            {res && res.results.length === 0 && <span className="small">No tracks found. Try other words.</span>}
+            {loading && !res?.results?.length && <div className="wait" style={{ alignSelf: 'stretch' }}><span className="dots"><span /><span /><span /></span>Finding music…</div>}
+            {!loading && res && res.results.length === 0 && <span className="small">No tracks found. Try another word.</span>}
             <div>{res?.results.map((t) => row(t.id, t.title, `${t.creator || 'Unknown artist'} · ${fmtDur(t.duration)} · ${t.source}`, t.url, LICENSE_LABEL[t.license], () => onPick({ openverse_id: t.id }), current === `ov:${t.id}`))}</div>
             {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page, q)}>More results</button>}
           </>
