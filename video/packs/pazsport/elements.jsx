@@ -79,15 +79,8 @@ export function Product({ el, t, brand }) {
   const life = Math.max(0, d - 0.9);
   const floatY = Math.sin(life * 1.7) * 12 * clamp01(life * 2);
   const turn = Math.sin(life * 1.1) * 1.6 * clamp01(life * 2);
-  const discP = prog(t, el.at - 0.08, 0.5);
   return (
     <div style={{ width: w, height: w * 0.72, position: 'relative' }}>
-      {el.disc && (
-        <div style={{ position: 'absolute', left: '50%', top: '50%', width: w * 0.86, height: w * 0.86, borderRadius: '50%', background: brand.light, transform: `translate(-50%, -50%) scale(${lerp(0.4, 1, discP)})`, opacity: discP }} />
-      )}
-      {el.glow && (
-        <div style={{ position: 'absolute', left: '50%', top: '55%', width: w * 1.2, height: w * 0.9, borderRadius: '50%', background: `radial-gradient(closest-side, ${brand.accent}66, ${brand.accent}00)`, transform: 'translate(-50%, -50%)', opacity: discP }} />
-      )}
       <div style={{ position: 'absolute', left: '50%', bottom: w * 0.02, width: w * 0.7, height: w * 0.08, borderRadius: '50%', background: 'rgba(0,0,0,0.35)', filter: 'blur(18px)', transform: `translateX(-50%) scaleX(${lerp(0.4, 1, p)})`, opacity: p * (brand.look === 'arena' ? 0.8 : 0.5) }} />
       <Img src={asset(el.src)} style={{
         position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain',
@@ -97,6 +90,22 @@ export function Product({ el, t, brand }) {
     </div>
   );
 }
+
+// The product's disc or glow sits behind everything else in the scene (the other shoes included).
+Product.Under = function ProductUnder({ el, t, brand }) {
+  const w = el.width || 760;
+  const discP = prog(t, el.at - 0.08, 0.5);
+  return (
+    <div style={{ width: w, height: w * 0.72, position: 'relative' }}>
+      {el.disc && (
+        <div style={{ position: 'absolute', left: '50%', top: '50%', width: w * 0.86, height: w * 0.86, borderRadius: '50%', background: brand.light, transform: `translate(-50%, -50%) scale(${lerp(0.4, 1, discP)})`, opacity: discP }} />
+      )}
+      {el.glow && (
+        <div style={{ position: 'absolute', left: '50%', top: '55%', width: w * 1.2, height: w * 0.9, borderRadius: '50%', background: `radial-gradient(closest-side, ${brand.accent}66, ${brand.accent}00)`, transform: 'translate(-50%, -50%)', opacity: discP }} />
+      )}
+    </div>
+  );
+};
 
 // ---------- The shop's product card, dropping in ----------
 function CardBody({ el, brand, w, press = 1 }) {

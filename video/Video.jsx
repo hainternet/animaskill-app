@@ -24,14 +24,21 @@ const lookBrand = (pack, brand, look) => {
   return l ? { ...brand, ...l.tokens, ...(brand.looks?.[id] || {}), look: id } : brand;
 };
 
+// Two passes: first every element's backdrop (an element can have an Under part, like the disc behind a
+// product, which must sit behind all the scene's elements), then the elements themselves in list order.
 function Elements({ list, t, brand, pack }) {
-  return list.map((el, i) => {
-    if (t < el.at - 0.001) return null;
-    if (el.out != null && t > el.out + 0.4) return null;
-    const C = pack.elements[el.type] || CORE[el.type];
-    if (!C) return null;
-    return <Place key={i} el={el} t={t}><C el={el} t={t} brand={brand} /></Place>;
+  const live = (el) => t >= el.at - 0.12 && !(el.out != null && t > el.out + 0.4);
+  const comp = (el) => pack.elements[el.type] || CORE[el.type];
+  const under = list.map((el, i) => {
+    const U = comp(el)?.Under;
+    return U && live(el) ? <Place key={`u${i}`} el={el} t={t}><U el={el} t={t} brand={brand} /></Place> : null;
   });
+  const main = list.map((el, i) => {
+    if (t < el.at - 0.001 || !live(el)) return null;
+    const C = comp(el);
+    return C ? <Place key={i} el={el} t={t}><C el={el} t={t} brand={brand} /></Place> : null;
+  });
+  return [...under, ...main];
 }
 
 const inDur = (pack, scene) => (pack.transitionsIn[scene?.transitionIn]?.dur ?? T_BLUR);
