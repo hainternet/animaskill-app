@@ -8,7 +8,7 @@
 
 import { makeDb, mockFile } from './db.js';
 import { currentUser } from './auth.js';
-import { writeScript, voiceTakes, designFrames } from './ai.js';
+import { writeScript, voiceTakes, designFrames, cleanScript } from './ai.js';
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 
@@ -241,6 +241,7 @@ async function route(request, env) {
     if (seg[2] === 'publish' && method === 'POST') {
       if (item.status !== 'pending') throw new HttpError(409, 'Already published.');
       const payload = { ...item.payload, ...(body.payload || {}), published_at: new Date().toISOString() };
+      if (item.kind === 'script' && typeof payload.text === 'string') payload.text = cleanScript(payload.text);
       await db.update('items', { id: item.id }, { status: 'published', payload });
       return json(await videoDetail(db, video.id, true));
     }

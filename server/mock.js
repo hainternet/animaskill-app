@@ -38,7 +38,7 @@ const SAMPLE_SCRIPT =
 
 // Demo mode: the customer's own text becomes the script (cleaned into one sentence per line).
 export function mockScript(brief, feedback, previous) {
-  const text = previous || brief.trim().replace(/([.?!])\s+/g, '$1\n') || SAMPLE_SCRIPT;
+  const text = previous || brief.trim().replace(/([.?!])\s+/g, '$1\n').split('\n').map((l) => l.trim().replace(/(?<!\.)\.$/, '')).join('\n') || SAMPLE_SCRIPT;
   return {
     title: brief.trim().split(/\s+/).slice(0, 4).join(' ') || 'New video',
     text,
