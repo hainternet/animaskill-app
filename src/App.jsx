@@ -79,6 +79,7 @@ function Login({ config, err, onDone }) {
           <>
             <p className="small" style={{ margin: 0 }}>Local demo mode: no real accounts. Pick who to be.</p>
             <button className="btn dark block" onClick={() => { devLogin('customer'); onDone(); }}>Orens College (customer)</button>
+            <button className="btn dark block" onClick={() => { devLogin('paz'); onDone(); }}>Paz Sport (customer)</button>
             <button className="btn ghost block" onClick={() => { devLogin('admin'); onDone(); }}>Animaskill designer (admin)</button>
           </>
         ) : sent ? (

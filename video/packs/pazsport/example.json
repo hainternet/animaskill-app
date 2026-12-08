@@ -1,0 +1,251 @@
+{
+ "voiceEnd": 10.2,
+ "scenes": [
+  {
+   "id": "new-site",
+   "start": 0,
+   "end": 3.2,
+   "transitionIn": "blur",
+   "look": "arena",
+   "elements": [
+    {
+     "type": "streaks",
+     "at": 0.1,
+     "y": 1050,
+     "count": 3
+    },
+    {
+     "type": "text",
+     "at": 0.5,
+     "y": 800,
+     "text": "אז כן, יש לנו",
+     "size": 96,
+     "moves": [
+      {
+       "at": 1.9,
+       "dur": 0.6,
+       "y": 330
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "at": 0.95,
+     "y": 950,
+     "text": "אתר חדש!",
+     "size": 170,
+     "highlight": "אתר חדש!",
+     "moves": [
+      {
+       "at": 1.9,
+       "dur": 0.6,
+       "y": 470
+      }
+     ]
+    },
+    {
+     "type": "site",
+     "at": 2.05,
+     "y": 1180,
+     "width": 660,
+     "src": "demo/paz/samba.webp",
+     "name": "נעלי אדידס Samba OG"
+    }
+   ]
+  },
+  {
+   "id": "better-way",
+   "start": 3.2,
+   "end": 6.0,
+   "transitionIn": "band",
+   "look": "store",
+   "elements": [
+    {
+     "type": "text",
+     "at": 3.35,
+     "y": 330,
+     "text": "וחשבנו שאין דרך",
+     "size": 92
+    },
+    {
+     "type": "text",
+     "at": 3.95,
+     "y": 440,
+     "text": "טובה יותר",
+     "size": 92
+    },
+    {
+     "type": "text",
+     "at": 4.6,
+     "y": 550,
+     "text": "לחגוג את זה",
+     "size": 92,
+     "highlight": "לחגוג"
+    },
+    {
+     "type": "product",
+     "at": 4.05,
+     "x": 190,
+     "y": 930,
+     "width": 360,
+     "src": "demo/paz/saucony.webp",
+     "from": "left",
+     "tilt": 4
+    },
+    {
+     "type": "product",
+     "at": 4.2,
+     "x": 890,
+     "y": 910,
+     "width": 360,
+     "src": "demo/paz/converse.webp",
+     "from": "right",
+     "tilt": -4
+    },
+    {
+     "type": "product",
+     "at": 3.45,
+     "y": 1150,
+     "width": 820,
+     "src": "demo/paz/samba.webp",
+     "disc": true
+    },
+    {
+     "type": "band",
+     "at": 4.4,
+     "x": 540,
+     "y": 1440,
+     "text": "SAMBA OG",
+     "size": 70
+    }
+   ]
+  },
+  {
+   "id": "sale",
+   "start": 6.0,
+   "end": 8.0,
+   "transitionIn": "band",
+   "look": "arena",
+   "elements": [
+    {
+     "type": "streaks",
+     "at": 6.05,
+     "y": 1150,
+     "count": 4
+    },
+    {
+     "type": "text",
+     "at": 6.15,
+     "y": 330,
+     "text": "מאשר עם סייל",
+     "size": 110,
+     "highlight": "סייל"
+    },
+    {
+     "type": "text",
+     "at": 6.85,
+     "y": 465,
+     "text": "שווה במיוחד.",
+     "size": 110
+    },
+    {
+     "type": "product",
+     "at": 6.2,
+     "y": 1080,
+     "width": 880,
+     "src": "demo/paz/cloudtilt.webp",
+     "glow": true
+    },
+    {
+     "type": "badge",
+     "at": 7.25,
+     "x": 330,
+     "y": 1400,
+     "text": "SALE",
+     "size": 120,
+     "tag": true
+    }
+   ]
+  },
+  {
+   "id": "see-it",
+   "start": 8.0,
+   "end": 10.1,
+   "transitionIn": "band",
+   "look": "store",
+   "elements": [
+    {
+     "type": "card",
+     "at": 8.1,
+     "x": 750,
+     "y": 930,
+     "width": 400,
+     "src": "demo/paz/cloudtilt.webp",
+     "name": "נעלי און Cloudtilt Remix"
+    },
+    {
+     "type": "card",
+     "at": 8.25,
+     "x": 330,
+     "y": 930,
+     "width": 400,
+     "src": "demo/paz/samba.webp",
+     "name": "נעלי אדידס Samba OG",
+     "clickAt": 9.55
+    },
+    {
+     "type": "card",
+     "at": 8.4,
+     "x": 750,
+     "y": 1360,
+     "width": 400,
+     "src": "demo/paz/converse.webp",
+     "name": "אולסטאר גבוהות קונברס"
+    },
+    {
+     "type": "card",
+     "at": 8.55,
+     "x": 330,
+     "y": 1360,
+     "width": 400,
+     "src": "demo/paz/saucony.webp",
+     "name": "נעלי סאקוני Excursion TR18"
+    },
+    {
+     "type": "text",
+     "at": 8.85,
+     "y": 420,
+     "text": "כנסו לראות.",
+     "size": 130,
+     "highlight": "לראות"
+    },
+    {
+     "type": "cursor",
+     "at": 8.9,
+     "x": 200,
+     "y": 1085,
+     "fromX": 520,
+     "fromY": 1500,
+     "clickAt": 9.55
+    }
+   ]
+  },
+  {
+   "id": "logo",
+   "start": 10.1,
+   "end": 12.4,
+   "transitionIn": "blur",
+   "look": "store",
+   "elements": [
+    {
+     "type": "logo",
+     "at": 10.25,
+     "y": 900,
+     "width": 190,
+     "url": "pazsport.co.il"
+    }
+   ]
+  }
+ ],
+ "overlays": []
+}

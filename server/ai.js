@@ -2,7 +2,7 @@
 // Each falls back to canned output when its API key is missing, so the whole flow runs locally.
 
 import { mockScript, mockWords, mockWav } from './mock.js';
-import { elementDocs, EXAMPLE_SPEC, cleanSpec, fullSpec, retimedExample } from './spec.js';
+import { elementDocs, exampleSpec, cleanSpec, fullSpec, retimedExample, packOf } from './spec.js';
 import { FORMATS, formatOf } from './formats.js';
 
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
@@ -200,22 +200,23 @@ function mockMusicVolume(feedback, current) {
 
 export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback, motionOnly, format }) {
   format = formatOf(format || previous?.format);
+  const pack = packOf(brand);
   if (!env.ANTHROPIC_API_KEY) {
-    const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd, format);
+    const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd, format, pack);
     const vol = motionOnly ? mockMusicVolume(feedback, previous?.musicVolume ?? 0.14) : null;
-    return { spec: fullSpec(brand, cleanSpec(scenes), { voice, voiceEnd, format }), musicVolume: vol, musicOnly: vol != null, mock: true };
+    return { spec: fullSpec(brand, cleanSpec(scenes, pack), { voice, voiceEnd, format }), musicVolume: vol, musicOnly: vol != null, mock: true };
   }
   const task = `Task: design this video as a scene spec. The spec is both the storyboard the customer approves
 (one still per scene) and the animation that gets rendered, so design real frames, timed to the approved voiceover:
 every element enters on the word it belongs to (use the word timings).
 
-${elementDocs(format)}
+${elementDocs(format, pack)}
 
 Here is a finished, approved video for reference, to show the level of detail and timing expected. It is for another
 brief and is vertical (1080x1920): reuse the element types and the craft, not its content or layout, lay this video out
 for its own size, and make it look clearly different.
 <example>
-${JSON.stringify(EXAMPLE_SPEC)}
+${JSON.stringify(exampleSpec(pack))}
 </example>
 
 JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in English for the customer on the idea}`;
@@ -230,5 +231,5 @@ JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in Englis
   }
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
   const musicVolume = Number.isFinite(+result.musicVolume) ? Math.min(0.5, Math.max(0, +result.musicVolume)) : null;
-  return { spec: fullSpec(brand, cleanSpec(result), { voice, voiceEnd, format }), notes: result.notes, musicVolume, musicOnly: !!result.musicOnly && musicVolume != null, usage };
+  return { spec: fullSpec(brand, cleanSpec(result, pack), { voice, voiceEnd, format }), notes: result.notes, musicVolume, musicOnly: !!result.musicOnly && musicVolume != null, usage };
 }

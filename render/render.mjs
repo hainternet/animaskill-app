@@ -1,11 +1,11 @@
 // Renders a scene spec to MP4, plus one still per scene (the storyboard frames).
-//   node render.mjs specs/orens-site-manager.json out/
+//   node render/render.mjs spec.json render/out/
 import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { readFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-const specPath = process.argv[2] || 'video/specs/orens-site-manager.json';
+const specPath = process.argv[2] || 'video/packs/orens/example.json';
 const outDir = process.argv[3] || 'render/out';
 const only = process.argv[4]; // "stills" to skip the video
 mkdirSync(outDir, { recursive: true });

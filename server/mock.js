@@ -5,6 +5,7 @@ import { SKILLS } from './skills.generated.js';
 export const DEV_USERS = {
   admin: 'admin@animaskill.dev',
   customer: 'orens@example.com',
+  paz: 'paz@example.com',
 };
 
 export function seedMock(memory, env) {
@@ -26,10 +27,31 @@ export function seedMock(memory, env) {
     music_volume: 0.14,
     created_at: new Date().toISOString(),
   };
-  memory.brands.push(orens);
+  const paz = {
+    id: 'b-paz',
+    name: 'Paz Sport',
+    initial: 'פ',
+    color: '#000000',
+    accent: '#D93A1E',
+    pack: 'pazsport',
+    skill_md: SKILLS['pazsport-brand-motion'] || '',
+    voice_id: null,
+    plan_videos: 4,
+    included_rounds: 2,
+    credits: 1,
+    review_required: false,
+    tokens: { cursor: 'demo/paz/cursor.png' },
+    logo_url: 'demo/paz/logo.png',
+    music: [],
+    music_volume: 0.14,
+    created_at: new Date().toISOString(),
+  };
+  orens.pack = 'orens';
+  memory.brands.push(orens, paz);
   memory.members.push(
     { email: DEV_USERS.admin, role: 'admin', brand_id: null },
     { email: DEV_USERS.customer, role: 'customer', brand_id: orens.id },
+    { email: DEV_USERS.paz, role: 'customer', brand_id: paz.id },
   );
 }
 

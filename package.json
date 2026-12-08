@@ -16,6 +16,8 @@
     "dev:app": "npm run prepare-server && vite build && wrangler pages dev dist --port 8788"
   },
   "dependencies": {
+    "@fontsource/assistant": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/noto-sans-hebrew": "^5.3.1",
     "@remotion/lambda-client": "^4.0.549",
     "@remotion/player": "^4.0.549",

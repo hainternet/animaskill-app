@@ -1,7 +1,7 @@
 import React from 'react';
 import { registerRoot, Composition } from 'remotion';
 import { Video } from './Video.jsx';
-import spec from './specs/orens-site-manager.json';
+import spec from './packs/orens/example.json';
 
 // The spec can be swapped at render time with inputProps: { spec }.
 const Root = () => (

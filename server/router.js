@@ -13,6 +13,7 @@ import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 import { FORMATS, formatOf } from './formats.js';
 import { videoCosts } from './costs.js';
+import { packList } from './spec.js';
 
 // The animation step is the frames in motion: the customer approves it before the MP4 is rendered.
 const AI_STAGES = ['script', 'voiceover', 'frames', 'animation'];
@@ -71,6 +72,7 @@ async function route(request, env) {
   if (path === '/config') {
     return json({
       formats: FORMATS,
+      packs: packList(),
       mode: db.kind,
       supabaseUrl: env.SUPABASE_URL || null,
       supabaseAnonKey: env.SUPABASE_ANON_KEY || null,
@@ -295,7 +297,7 @@ async function route(request, env) {
   if (path === '/admin/brands' && method === 'GET') {
     const brands = await db.select('brands', {}, { order: 'created_at' });
     const out = [];
-    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required, tokens: b.tokens || null, logo_url: b.logo_url || null, music: b.music || [], music_volume: b.music_volume ?? 0.14 });
+    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required, tokens: b.tokens || null, logo_url: b.logo_url || null, music: b.music || [], music_volume: b.music_volume ?? 0.14, pack: b.pack || 'orens' });
     return json(out);
   }
   if (path === '/admin/brands' && method === 'POST') {
@@ -356,7 +358,7 @@ const outputPayload = (brand, payload) => (brand.review_required ? payload : { .
 
 let costEnv = {}; // prices for cost figures (set per request)
 
-const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume'];
+const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume', 'pack'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
 // ---- helpers ----

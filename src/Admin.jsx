@@ -38,11 +38,13 @@ export function Queue({ queue }) {
   );
 }
 
-const EMPTY = { name: '', initial: 'A', color: '#16193E', accent: '#F57F20', plan_videos: 4, included_rounds: 2, credits: 0, voice_id: '', skill_md: '', review_required: false, music: [] };
+const EMPTY = { name: '', initial: 'A', color: '#16193E', accent: '#F57F20', plan_videos: 4, included_rounds: 2, credits: 0, voice_id: '', skill_md: '', review_required: false, music: [], pack: 'orens' };
 
 export function Brands({ brands, onChange }) {
   const [editing, setEditing] = useState(null);
   const [error, setError] = useState('');
+  const [packs, setPacks] = useState([]);
+  useEffect(() => { api('/config').then((c) => setPacks(c.packs || [])).catch(() => {}); }, []);
   const save = async () => {
     setError('');
     let tokens = editing.tokens || null;
@@ -80,8 +82,13 @@ export function Brands({ brands, onChange }) {
             <input type="checkbox" checked={!!editing.review_required} onChange={(e) => setEditing({ ...editing, review_required: e.target.checked })} />
             Check this brand’s drafts before the customer sees them (off = fully self-serve)
           </label>
+          <label className="field">Element pack (the brand's own scenes, elements and transitions in the renderer)
+            <select value={editing.pack || 'orens'} onChange={(e) => setEditing({ ...editing, pack: e.target.value })}>
+              {packs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
           <BrandMedia editing={editing} setEditing={setEditing} />
-          <label className="field">Design tokens for the renderer (JSON: font, bg, bgTop, bgDeep, bg2, accent, glow, text, muted, small, ringFrom, ringTo)
+          <label className="field">Design tokens for the renderer (JSON, optional: overrides the pack's colours, e.g. accent)
             <textarea rows={4} value={editing._tokens ?? (editing.tokens ? JSON.stringify(editing.tokens) : '')} onChange={(e) => setEditing({ ...editing, _tokens: e.target.value })} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13 }} placeholder='{"bg":"#16193E","accent":"#F57F20"}' />
           </label>
           <label className="field">ElevenLabs voice ID<input {...f('voice_id')} placeholder="Leave empty to use mock audio" /></label>
