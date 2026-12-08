@@ -8,7 +8,7 @@
 
 import { makeDb, mockFile } from './db.js';
 import { currentUser } from './auth.js';
-import { writeScript, voiceTakes, designFrames, cleanScript, voiceText } from './ai.js';
+import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVoice } from './ai.js';
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 
@@ -346,8 +346,19 @@ async function regenerate(env, db, brand, video, stage, current, feedback, overr
     return writeScript(env, brand, { brief, previous: current.text, feedback });
   }
   if (stage === 'voiceover') {
-    const text = overrideText || current.text;
-    return { text, takes: await voiceTakes(env, db, brand, video.id, text), feedback };
+    const settings = current.settings || {};
+    if (overrideText) {
+      // The admin fixed the narration text by hand.
+      return { text: overrideText, settings, takes: await voiceTakes(env, db, brand, video.id, overrideText, settings), feedback };
+    }
+    const scriptItem = await approvedOutput(db, video.id, 'script');
+    const r = await reviseVoice(env, brand, { narration: current.text, script: scriptItem?.payload.text || '', feedback, settings });
+    const takes = await voiceTakes(env, db, brand, video.id, r.voice, r.settings);
+    if (r.script && scriptItem) {
+      // The wording changed: keep the approved script in step, so the frames show the same words.
+      await db.update('items', { id: scriptItem.id }, { payload: { ...scriptItem.payload, text: r.script, voice: r.voice } });
+    }
+    return { text: r.voice, settings: r.settings, takes, feedback, notes: r.notes, usage: r.usage };
   }
   if (stage === 'frames') {
     const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback });

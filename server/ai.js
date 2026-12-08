@@ -90,10 +90,56 @@ export function voiceText(text) {
   return text.split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
+// ---------- Voiceover change requests ----------
+// Turns the customer's note into a revised narration and voice settings for ElevenLabs.
+const clampNum = (v, lo, hi) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : undefined);
+function cleanSettings(x = {}) {
+  const out = { speed: clampNum(x.speed, 0.7, 1.2), stability: clampNum(x.stability, 0, 1), style: clampNum(x.style, 0, 1) };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
+}
+
+export async function reviseVoice(env, brand, { narration, script, feedback, settings = {} }) {
+  if (!env.ANTHROPIC_API_KEY) {
+    const speed = /slow|איטי|לאט/i.test(feedback) ? 0.9 : /fast|quick|מהר|זריז/i.test(feedback) ? 1.1 : undefined;
+    return {
+      voice: narration, settings: cleanSettings({ ...settings, speed: speed ?? settings.speed }),
+      notes: `Demo mode: without a Claude key only the pace can change${speed ? ` (now ${speed}x)` : ''}.`, mock: true,
+    };
+  }
+  const task = `Task: the customer listened to the voiceover takes and asked for a change. Turn their note into a new recording.
+You control:
+- "voice": the narration text the voice reads (one flowing paragraph). Rewrite words for pronunciation (in Hebrew, add
+  niqqud to a word that is mispronounced, or spell it out phonetically), change punctuation to move pauses (commas for a
+  short breath, a period for a full stop, "..." for a longer pause), or change wording when the note asks for it.
+- "settings": ElevenLabs voice settings: "speed" 0.7 to 1.2 (1 is normal; slower means lower), "stability" 0 to 1
+  (lower is more expressive and varied, higher is steadier and calmer), "style" 0 to 1 (higher is more emphatic).
+  Include only the settings the note calls for; the current ones are kept otherwise.
+- "script": only if the wording changed, the on-screen script with the same words (one idea per line, no period at the
+  end of a line, numbers as digits). Otherwise null.
+JSON shape: {"voice": "...", "settings": {...}, "script": null | "...", "notes": one sentence in English for the customer saying what you changed}`;
+  const user = `On-screen script:\n${script}\n\nCurrent narration:\n${narration}\n\nCurrent voice settings: ${JSON.stringify(settings)}\n\nThe customer's note:\n${feedback}`;
+  const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
+  return {
+    voice: (result.voice || narration).trim(),
+    settings: cleanSettings({ ...settings, ...(result.settings || {}) }),
+    script: result.script ? cleanScript(result.script) : null,
+    notes: result.notes || '',
+    usage,
+  };
+}
+
 // ---------- Voiceover ----------
 // Two takes from ElevenLabs with character timings, turned into word timings for the storyboard.
-export async function voiceTakes(env, db, brand, videoId, text) {
+// settings: ElevenLabs voice settings from a change request ({ speed, stability, style }).
+export async function voiceTakes(env, db, brand, videoId, text, settings = {}) {
   const takes = [];
+  // Start from the voice's own default settings and change only what the note asked for.
+  let voiceSettings = null;
+  if (Object.keys(settings).length && env.ELEVENLABS_API_KEY && brand.voice_id) {
+    const r = await fetch(`https://api.elevenlabs.io/v1/voices/${brand.voice_id}/settings`, { headers: { 'xi-api-key': env.ELEVENLABS_API_KEY } });
+    const defaults = r.ok ? await r.json() : {};
+    voiceSettings = { ...defaults, ...settings };
+  }
   for (let i = 0; i < 2; i++) {
     if (!env.ELEVENLABS_API_KEY || !brand.voice_id) {
       const seconds = Math.max(8, Math.min(20, text.split(/\s+/).length * 0.55));
@@ -106,7 +152,11 @@ export async function voiceTakes(env, db, brand, videoId, text) {
       {
         method: 'POST',
         headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
-        body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v4', seed: 1000 + i * 37 }),
+        // A fresh seed every time: the same text and seed would give back exactly the same audio.
+        body: JSON.stringify({
+          text, model_id: env.ELEVENLABS_MODEL || 'eleven_v4', seed: Math.floor(Math.random() * 4294967295),
+          ...(voiceSettings ? { voice_settings: voiceSettings } : {}),
+        }),
       },
     );
     if (!res.ok) throw new ServiceError('ElevenLabs', res.status, await res.text());

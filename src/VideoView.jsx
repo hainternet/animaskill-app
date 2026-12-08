@@ -371,6 +371,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
         <span style={{ lineHeight: 1.5 }}>
           {it.status === 'approved' ? `You picked take ${p.picked + 1}.` : 'Two takes of the voiceover. Listen to both and pick one.'}
         </span>
+        {p.notes && it.status !== 'approved' && <span className="note" style={{ fontSize: 14 }}><strong>What changed:</strong> {p.notes}</span>}
         {p.takes.map((t, i) => (
           (it.status !== 'approved' || i === p.picked) && (
             <label key={t.url} className={`take ${interactive && picked === i ? 'on' : ''}`} onClick={() => interactive && setTake(i)}>
