@@ -170,7 +170,7 @@ const BUSY_TEXT = {
   publish: 'Publishing…',
   deliver: 'Delivering…',
   render: 'Starting the render…',
-  music: 'Adding the music…',
+  music: 'Updating the music…',
 };
 
 const LICENSE_LABEL = { cc0: 'CC0', pdm: 'Public domain', by: 'CC BY: credit needed' };
@@ -198,9 +198,24 @@ function MusicChoice({ p, brand, canPick, busy, onPick }) {
         <span style={{ fontSize: 22 }} aria-hidden="true">♪</span>
         <span style={{ fontSize: 14, flex: 1, minWidth: 0 }}><span className="small" style={{ display: 'block' }}>Background music</span><strong>{label}</strong></span>
         {canPick && <button className="btn ghost sm" disabled={!!busy} onClick={() => setOpen(true)}>{m ? 'Change music' : 'Choose music'}</button>}
+        {canPick && p.spec.music && <VolumeSlider value={p.spec.musicVolume ?? 0.14} busy={busy} onCommit={(v) => onPick({ volume: v })} />}
       </div>
       {open && <MusicModal brand={brand} current={p.music_id} onClose={() => setOpen(false)} onPick={async (body) => { setOpen(false); await onPick(body); }} />}
     </>
+  );
+}
+
+function VolumeSlider({ value, busy, onCommit }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const commit = () => { if (Math.abs(v - value) > 0.001) onCommit(v); };
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', fontSize: 13, color: 'var(--ink2)' }}>
+      Music volume
+      <input type="range" min="0" max="0.4" step="0.01" value={v} disabled={!!busy} style={{ flex: 1 }}
+        onChange={(e) => setV(+e.target.value)} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      <span style={{ width: 36, textAlign: 'right' }}>{Math.round((v / 0.4) * 100)}%</span>
+    </label>
   );
 }
 
@@ -291,6 +306,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
       <div className={`bubble ${fromAdmin ? 'admin' : ''}`} dir={dirOf(p.text)}>
         {p.text}
         {notes.map(([fid, n]) => <div key={fid} style={{ marginTop: 6 }}><strong>Frame “{fid}”:</strong> {n}</div>)}
+        {p.free && <span className="tag" dir="ltr">Music volume only, no change round used</span>}
         {p.round && (
           <span className="tag" dir="ltr">
             {fromAdmin ? 'Designer revision' : p.extra ? `Extra round · 1 credit` : `Change round ${p.round}`}

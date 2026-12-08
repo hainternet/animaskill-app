@@ -132,6 +132,11 @@ async function route(request, env) {
       if (video.stage !== 'animation') throw new HttpError(409, 'Music is chosen at the animation step.');
       const out = await latestOutput(db, video.id, 'animation');
       if (!out || out.status === 'approved') throw new HttpError(409, 'The animation is already approved.');
+      if (body.volume !== undefined && !body.openverse_id && body.track_id === undefined) {
+        const v = Math.min(0.5, Math.max(0, Number(body.volume) || 0));
+        await db.update('items', { id: out.id }, { payload: { ...out.payload, spec: { ...out.payload.spec, musicVolume: v } } });
+        return json(await videoDetail(db, video.id, isAdmin));
+      }
       let music = null, meta = null, musicId = null;
       if (body.openverse_id) {
         try { ({ url: music, meta } = await importTrack(env, db, video.id, String(body.openverse_id))); }
@@ -142,7 +147,7 @@ async function route(request, env) {
         if (!track) throw new HttpError(400, 'That track isn’t in this brand’s library.');
         music = track.url; musicId = track.id; meta = { source: 'library', title: track.name };
       }
-      const spec = { ...out.payload.spec, music, musicVolume: brand.music_volume ?? 0.14 };
+      const spec = { ...out.payload.spec, music, musicVolume: out.payload.spec.musicVolume ?? brand.music_volume ?? 0.14 };
       await db.update('items', { id: out.id }, { payload: { ...out.payload, spec, music_id: musicId, music_meta: meta } });
       return json(await videoDetail(db, video.id, isAdmin));
     }
@@ -201,21 +206,28 @@ async function route(request, env) {
       if (!text && !Object.keys(frameNotes).length) throw new HttpError(400, 'Describe the change you want.');
 
       const used = video.rounds?.[stage] || 0;
-      const extra = !isAdmin && used >= brand.included_rounds;
-      if (extra && brand.credits <= 0) {
+      let extra = !isAdmin && used >= brand.included_rounds;
+      const feedback = describeFeedback(text, frameNotes, out.payload);
+      const looksLikeMusic = stage === 'animation' && /music|מוזיק/i.test(feedback);
+      if (extra && brand.credits <= 0 && !looksLikeMusic) {
         throw new HttpError(402, `The ${brand.included_rounds} included rounds for this step are used, and there are no credits left.`, 'no_credits');
       }
 
-      const feedback = describeFeedback(text, frameNotes, out.payload);
       const payload = await regenerate(env, db, brand, video, stage, out.payload, feedback);
+      if (payload.musicOnly) extra = false;
+      else if (extra && brand.credits <= 0) {
+        throw new HttpError(402, `The ${brand.included_rounds} included rounds for this step are used, and there are no credits left.`, 'no_credits');
+      }
 
       await db.update('items', { id: out.id }, { status: 'superseded' });
       await db.insert('items', {
         video_id: video.id, kind: 'message', stage, author: isAdmin ? 'admin' : 'customer',
-        payload: { text, frameNotes, round: used + 1, extra },
+        payload: { text, frameNotes, round: payload.musicOnly ? null : used + 1, extra, free: !!payload.musicOnly },
       });
+      const free = !!payload.musicOnly;
+      delete payload.musicOnly;
       await db.insert('items', { video_id: video.id, kind: KIND_FOR[stage], stage, status: outputStatus(brand), payload: outputPayload(brand, payload) });
-      if (!isAdmin) {
+      if (!isAdmin && !free) {
         await db.update('videos', { id: video.id }, { rounds: { ...video.rounds, [stage]: used + 1 } });
         if (extra) await db.update('brands', { id: brand.id }, { credits: brand.credits - 1 });
       }
@@ -376,8 +388,13 @@ async function regenerate(env, db, brand, video, stage, current, feedback, overr
     return { ...current, ...r };
   }
   if (stage === 'animation') {
-    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback, motionOnly: true });
-    return { ...current, ...r };
+    const prev = current.spec;
+    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: prev, feedback, motionOnly: true });
+    const musicVolume = r.musicVolume ?? prev.musicVolume;
+    // The chosen music always carries over; only its volume can change here.
+    const spec = r.musicOnly ? { ...prev, musicVolume } : { ...r.spec, music: prev.music, musicVolume };
+    const notes = r.musicOnly ? `Music volume ${musicVolume < (prev.musicVolume ?? 0.14) ? 'lowered' : 'raised'}.` : r.notes;
+    return { ...current, spec, notes, usage: r.usage, musicOnly: !!r.musicOnly };
   }
   throw new HttpError(400, 'Nothing to regenerate.');
 }

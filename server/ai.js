@@ -188,10 +188,19 @@ function wordsFromAlignment(a) {
 }
 
 // ---------- Storyboard frames (scene spec) ----------
+// Music volume notes at the animation step ("lower the music") only change the volume.
+function mockMusicVolume(feedback, current) {
+  if (!/music|מוזיק/i.test(feedback || '')) return null;
+  if (/lower|quiet|softer|down|less|הנמך|הורד|שקט|חלש|נמוך/i.test(feedback)) return +(current * 0.6).toFixed(3);
+  if (/louder|up|more|raise|הגבר|חזק|הרם/i.test(feedback)) return +Math.min(0.5, current * 1.5).toFixed(3);
+  return null;
+}
+
 export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback, motionOnly }) {
   if (!env.ANTHROPIC_API_KEY) {
     const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd);
-    return { spec: fullSpec(brand, cleanSpec(scenes), { voice, voiceEnd }), mock: true };
+    const vol = motionOnly ? mockMusicVolume(feedback, previous?.musicVolume ?? 0.14) : null;
+    return { spec: fullSpec(brand, cleanSpec(scenes), { voice, voiceEnd }), musicVolume: vol, musicOnly: vol != null, mock: true };
   }
   const task = `Task: design this video as a scene spec. The spec is both the storyboard the customer approves
 (one still per scene) and the animation that gets rendered, so design real frames, timed to the approved voiceover:
@@ -210,8 +219,12 @@ JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in Englis
   let user = `Approved script:\n${script}\n\nWord timings (word@start-end seconds):\n${timing}\n\nThe voice ends at ${voiceEnd}s.`;
   if (previous) {
     user += `\n\nCurrent spec:\n${JSON.stringify({ scenes: previous.scenes, overlays: previous.overlays })}\n\nRequested changes:\n${feedback}\nRevise only what the changes ask for; keep everything else exactly as it is.`;
-    if (motionOnly) user += `\nThe frames are already approved: these are notes on the motion. Change timing, holds, entrance order, transitions, moves and exits only. Keep every frame's design (texts, layout, colours, sizes) as it is unless a note asks otherwise.`;
+    if (motionOnly) {
+      user += `\nThe frames are already approved: these are notes on the motion. Change timing, holds, entrance order, transitions, moves and exits only. Keep every frame's design (texts, layout, colours, sizes) as it is unless a note asks otherwise.`;
+      user += `\nThe background music is chosen separately and is never removed here. If a note asks for the music to be louder or quieter, add "musicVolume" to your JSON (the current volume is ${previous.musicVolume ?? 0.14}, allowed range 0 to 0.5; "a bit quieter" is about 30% less). If the notes are only about the music volume, also add "musicOnly": true and return the scenes unchanged.`;
+    }
   }
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
-  return { spec: fullSpec(brand, cleanSpec(result), { voice, voiceEnd }), notes: result.notes, usage };
+  const musicVolume = Number.isFinite(+result.musicVolume) ? Math.min(0.5, Math.max(0, +result.musicVolume)) : null;
+  return { spec: fullSpec(brand, cleanSpec(result), { voice, voiceEnd }), notes: result.notes, musicVolume, musicOnly: !!result.musicOnly && musicVolume != null, usage };
 }
