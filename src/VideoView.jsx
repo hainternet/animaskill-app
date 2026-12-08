@@ -28,6 +28,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
   const [frameNotes, setFrameNotes] = useState({});
   const [take, setTake] = useState(null);
   const [openFrame, setOpenFrame] = useState(null);
+  const [showCost, setShowCost] = useState(false);
   const endRef = useRef(null);
   const lastCount = useRef(0);
 
@@ -112,6 +113,11 @@ export default function VideoView({ id, isAdmin, onChange }) {
             <span className="small">{isAdmin ? `${brand.name} · ` : ''}{formatLabel(video.format)}</span>
           </div>
         </div>
+        {isAdmin && data.costs && (
+          <button className="costpill" onClick={() => setShowCost(!showCost)} title="What this video cost in AI services">
+            AI cost {usd(data.costs.totals.all)} {showCost ? '▴' : '▾'}
+          </button>
+        )}
         <ol className="pills">
           {STAGES.map((s, i) => (
             <li key={s} className={video.stage === 'done' || i < stageIdx ? 'done' : i === stageIdx ? 'now' : ''}>
@@ -122,6 +128,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
       </div>
 
       <div className="thread">
+        {isAdmin && showCost && data.costs && <CostPanel costs={data.costs} />}
         {items.map((it) => (
           <Item
             key={it.id} it={it} isAdmin={isAdmin} isLatest={it.id === latest?.id} canAct={canAct && it.id === latest?.id}
@@ -340,6 +347,31 @@ function Delivered({ p, title }) {
           <MusicCredit music={p.music} />
         </div>
       </div>
+    </div>
+  );
+}
+
+export const usd = (n) => (n >= 0.995 ? `$${n.toFixed(2)}` : n >= 0.0095 ? `$${n.toFixed(3).replace(/0$/, '')}` : n > 0 ? '<$0.01' : '$0');
+const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+
+function CostPanel({ costs }) {
+  const { lines, totals, prices } = costs;
+  return (
+    <div className="card" style={{ gap: 10 }}>
+      <span style={{ fontWeight: 600 }}>What this video cost in AI services</span>
+      {lines.length === 0 ? <span className="small">Nothing billed yet. Demo output (no API keys) costs nothing.</span> : (
+        <table>
+          <thead><tr><th>Step</th><th>Call</th><th>Claude tokens in / out</th><th>Claude</th><th>Voice chars</th><th>Voice</th></tr></thead>
+          <tbody>
+            {lines.map((l, i) => (
+              <tr key={i}><td>{l.step}</td><td className="small">{l.label}</td><td className="small">{l.tokensIn ? `${k(l.tokensIn)} / ${k(l.tokensOut)}` : '-'}</td><td>{l.claude ? usd(l.claude) : '-'}</td><td className="small">{l.chars || '-'}</td><td>{l.voice ? usd(l.voice) : '-'}</td></tr>
+            ))}
+            {totals.render > 0 && <tr><td>Render</td><td className="small">AWS Lambda</td><td /><td /><td /><td>{usd(totals.render)}</td></tr>}
+            <tr style={{ fontWeight: 700 }}><td>Total</td><td /><td className="small">{k(totals.tokensIn)} / {k(totals.tokensOut)}</td><td>{usd(totals.claude)}</td><td className="small">{totals.chars}</td><td>{usd(totals.voice + totals.render)}</td></tr>
+          </tbody>
+        </table>
+      )}
+      <span className="tiny">All in: <strong>{usd(totals.all)}</strong>. Prices used: Claude ${prices.input} / ${prices.output} per million tokens in / out, voice ${prices.voicePer1k} per 1,000 characters. Change them in the app settings if your prices or plan change.</span>
     </div>
   );
 }

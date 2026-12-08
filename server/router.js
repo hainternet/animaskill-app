@@ -12,6 +12,7 @@ import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVo
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 import { FORMATS, formatOf } from './formats.js';
+import { videoCosts } from './costs.js';
 
 // The animation step is the frames in motion: the customer approves it before the MP4 is rendered.
 const AI_STAGES = ['script', 'voiceover', 'frames', 'animation'];
@@ -47,6 +48,7 @@ async function route(request, env) {
   const method = request.method;
   const db = makeDb(env);
   env = { ...env, __origin: url.origin };
+  costEnv = env;
 
   // Local audio (mock storage)
   if (path.startsWith('/files/') && db.kind === 'mock') {
@@ -321,6 +323,18 @@ async function route(request, env) {
     const [b] = await db.update('brands', { id: seg[2] }, { music });
     return json(b);
   }
+  if (path === '/admin/costs' && method === 'GET') {
+    const videos = await db.select('videos', {}, { order: 'created_at', desc: true });
+    const brands = Object.fromEntries((await db.select('brands')).map((b) => [b.id, b.name]));
+    const rows = [];
+    for (const v of videos) {
+      const items = await db.select('items', { video_id: v.id }, { order: 'created_at' });
+      const c = videoCosts(env, items, v);
+      const changes = items.filter((i) => i.kind === 'message' && i.payload?.round).length;
+      rows.push({ id: v.id, title: v.title, brand: brands[v.brand_id] || '', created_at: v.created_at, stage: v.stage, changes, ...c.totals });
+    }
+    return json({ rows, prices: videoCosts(env, [], null).prices });
+  }
   if (path === '/admin/members' && method === 'GET') return json(await db.select('members', {}, { order: 'created_at' }));
   if (path === '/admin/members' && method === 'POST') {
     const email = (body.email || '').trim().toLowerCase();
@@ -339,6 +353,8 @@ async function route(request, env) {
 // New AI output goes straight to the customer, unless the brand is set to designer review.
 const outputStatus = (brand) => (brand.review_required ? 'pending' : 'published');
 const outputPayload = (brand, payload) => (brand.review_required ? payload : { ...payload, published_at: new Date().toISOString() });
+
+let costEnv = {}; // prices for cost figures (set per request)
 
 const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
@@ -461,6 +477,7 @@ async function videoDetail(db, videoId, isAdmin) {
   const video = await db.get('videos', { id: videoId });
   const brand = await db.get('brands', { id: video.brand_id });
   let items = await db.select('items', { video_id: videoId }, { order: 'created_at' });
+  const allItems = items;
   const waiting = items.some((i) => i.status === 'pending');
   if (!isAdmin) {
     // Customers never see drafts, or drafts that were replaced before publishing.
@@ -468,6 +485,7 @@ async function videoDetail(db, videoId, isAdmin) {
     items = items.map(({ payload, ...rest }) => ({ ...rest, payload: stripInternal(payload) }));
   }
   return {
+    costs: isAdmin ? videoCosts(costEnv, allItems, video) : undefined,
     video: { ...video, format: formatOf(video.format), status: (await videoSummary(db, video, isAdmin)).status },
     brand: { ...(await brandSummary(db, brand)), review_required: !!brand.review_required },
     items,

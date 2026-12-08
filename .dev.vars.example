@@ -14,3 +14,8 @@
 # Free music search (Openverse) works without a key. OPENVERSE_TOKEN raises the rate limit (register at
 # api.openverse.org). OPENVERSE_MOCK=1 returns two fake tracks, for working offline.
 # OPENVERSE_TOKEN=...
+
+# Prices for the cost figures in the admin view (USD). Defaults: Claude Sonnet 5.5 and ElevenLabs Starter.
+# CLAUDE_PRICE_INPUT=2
+# CLAUDE_PRICE_OUTPUT=10
+# ELEVENLABS_PRICE_PER_1K=0.2

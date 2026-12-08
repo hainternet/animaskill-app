@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { go, BrandMark } from './App.jsx';
+import { usd } from './VideoView.jsx';
 
 const KIND = { script: 'Script', voiceover: 'Voiceover takes', frames: 'Storyboard frames' };
 const ago = (iso) => {
@@ -204,6 +205,43 @@ function BrandMedia({ editing, setEditing }) {
       </label>
       {busy && <span className="small">Uploading…</span>}
       {err && <div className="err">{err}</div>}
+    </div>
+  );
+}
+
+export function Costs() {
+  const [data, setData] = useState(null);
+  useEffect(() => { api('/admin/costs').then(setData); }, []);
+  if (!data) return null;
+  const done = data.rows.filter((r) => r.stage === 'done' || r.stage === 'animation');
+  const billed = data.rows.filter((r) => r.all > 0);
+  const avg = (rows) => (rows.length ? rows.reduce((a, r) => a + r.all, 0) / rows.length : 0);
+  const total = data.rows.reduce((a, r) => a + r.all, 0);
+  const p = data.prices;
+  return (
+    <div className="page">
+      <h1 className="display" style={{ margin: 0, fontSize: 28 }}>Costs</h1>
+      <p className="small" style={{ margin: 0 }}>What each video cost in AI services: Claude for the script, frames and changes, ElevenLabs for the voice, and AWS for the render.</p>
+      <div className="row">
+        <div className="card"><span className="small">Total so far</span><span className="display" style={{ fontSize: 28 }}>{usd(total)}</span></div>
+        <div className="card"><span className="small">Average per finished video</span><span className="display" style={{ fontSize: 28 }}>{done.length ? usd(avg(done.filter((r) => r.all > 0))) : '-'}</span></div>
+        <div className="card"><span className="small">Videos with billed AI</span><span className="display" style={{ fontSize: 28 }}>{billed.length}</span></div>
+      </div>
+      <div className="card" style={{ padding: 8 }}>
+        <table>
+          <thead><tr><th>Video</th><th>Brand</th><th>Changes</th><th>Claude</th><th>Voice</th><th>Render</th><th>Total</th></tr></thead>
+          <tbody>
+            {data.rows.length === 0 && <tr><td colSpan={7} className="small">No videos yet.</td></tr>}
+            {data.rows.map((r) => (
+              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => go(`/video/${r.id}`)}>
+                <td style={{ fontWeight: 600 }}>{r.title}</td><td>{r.brand}</td><td>{r.changes}</td>
+                <td>{usd(r.claude)}</td><td>{usd(r.voice)}</td><td>{r.render ? usd(r.render) : '-'}</td><td style={{ fontWeight: 700 }}>{usd(r.all)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <span className="tiny">Prices used: Claude ${p.input} / ${p.output} per million tokens in / out (cache reads ${p.cacheRead}), voice ${p.voicePer1k} per 1,000 characters. To change them, set CLAUDE_PRICE_INPUT, CLAUDE_PRICE_OUTPUT and ELEVENLABS_PRICE_PER_1K in the app settings. Demo output (no API keys) costs nothing and isn't counted.</span>
     </div>
   );
 }

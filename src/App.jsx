@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { api, loadConfig, getConfig, sendMagicLink, onAuthChange, logout, devLogin } from './api.js';
 import VideoView, { NewVideo } from './VideoView.jsx';
-import { Queue, Brands, Members } from './Admin.jsx';
+import { Queue, Brands, Members, Costs } from './Admin.jsx';
 
 export function Logo() {
   return (
@@ -128,6 +128,7 @@ function Shell({ me, refreshMe, onLogout }) {
   else if (section === 'new') page = <NewVideo isAdmin={isAdmin} brands={brands} me={me} onCreated={(v) => { refresh(); go(`/video/${v.video.id}`); }} />;
   else if (isAdmin && section === 'brands') page = <Brands brands={brands} onChange={refresh} />;
   else if (isAdmin && section === 'members') page = <Members brands={brands} />;
+  else if (isAdmin && section === 'costs') page = <Costs />;
   else if (isAdmin) page = <Queue queue={queue} />;
   else if (videos[0]) page = <VideoView key={videos[0].id} id={videos[0].id} isAdmin={false} onChange={refresh} />;
   else page = <NewVideo isAdmin={false} brands={[]} me={me} onCreated={(v) => { refresh(); go(`/video/${v.video.id}`); }} />;
@@ -157,6 +158,7 @@ function Shell({ me, refreshMe, onLogout }) {
             </button>
             <button className={`navitem ${section === 'brands' ? 'active' : ''}`} onClick={() => go('/brands')}><span>Brands</span></button>
             <button className={`navitem ${section === 'members' ? 'active' : ''}`} onClick={() => go('/members')}><span>People</span></button>
+            <button className={`navitem ${section === 'costs' ? 'active' : ''}`} onClick={() => go('/costs')}><span>Costs</span></button>
           </nav>
         )}
 

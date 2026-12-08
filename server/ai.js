@@ -166,7 +166,7 @@ export async function voiceTakes(env, db, brand, videoId, text, settings = {}) {
     const bytes = Uint8Array.from(atob(data.audio_base64), (c) => c.charCodeAt(0));
     const url = await db.putAudio(`${videoId}/take-${Date.now()}-${i + 1}.mp3`, bytes, 'audio/mpeg');
     const words = wordsFromAlignment(data.alignment || data.normalized_alignment);
-    takes.push({ url, duration: words.length ? words[words.length - 1].end : 0, words, voice: brand.voice_name || 'Brand voice' });
+    takes.push({ url, duration: words.length ? words[words.length - 1].end : 0, words, voice: brand.voice_name || 'Brand voice', chars: text.length });
   }
   return takes;
 }
