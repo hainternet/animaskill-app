@@ -20,6 +20,7 @@
     "@remotion/lambda-client": "^4.0.549",
     "@remotion/player": "^4.0.549",
     "@supabase/supabase-js": "^2.45.0",
+    "canvas-confetti": "^1.9.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "remotion": "^4.0.549"

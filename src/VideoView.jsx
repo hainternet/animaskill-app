@@ -3,6 +3,7 @@ import { api, getConfig } from './api.js';
 import { BrandMark } from './App.jsx';
 import { Thumbnail, Player } from '@remotion/player';
 import { prefetch } from 'remotion';
+import confetti from 'canvas-confetti';
 import { Video } from '../video/Video.jsx';
 
 const STAGES = ['script', 'voiceover', 'frames', 'animation'];
@@ -37,6 +38,9 @@ export default function VideoView({ id, isAdmin, onChange }) {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+  // When the stage changes (e.g. the render finishes), refresh the sidebar status straight away.
+  const stageNow = data?.video.stage;
+  useEffect(() => { if (stageNow) onChange?.(); }, [stageNow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!data?.waiting && data?.video.stage !== 'animation') return;
     const t = setInterval(load, data?.video.stage === 'animation' ? 3000 : 5000);
@@ -334,8 +338,24 @@ function downloadUrl(url, title) {
 }
 
 // The finished video: player, a clear Download button, and the music credit when one is needed.
-function Delivered({ p, title }) {
+// A celebration the first time a finished video is seen (once per video, per browser).
+function celebrate(key, colors) {
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* storage off: still celebrate */ }
+  const opts = { colors, disableForReducedMotion: true, zIndex: 50 };
+  confetti({ ...opts, particleCount: 120, spread: 80, startVelocity: 45, origin: { x: 0.5, y: 0.55 } });
+  setTimeout(() => {
+    confetti({ ...opts, particleCount: 60, angle: 60, spread: 60, origin: { x: 0, y: 0.7 } });
+    confetti({ ...opts, particleCount: 60, angle: 120, spread: 60, origin: { x: 1, y: 0.7 } });
+  }, 250);
+}
+
+function Delivered({ p, title, id, brand }) {
   const spec = p.spec;
+  useEffect(() => {
+    const colors = ['#2E4BFF', '#FFFFFF', brand?.accent, brand?.color, '#A9B4FF'].filter(Boolean);
+    const t = setTimeout(() => celebrate(`celebrated:${id}`, colors), 400);
+    return () => clearTimeout(t);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const w = spec ? playerWidth(spec) : 300;
   const dl = downloadUrl(p.url, title);
   return (
@@ -430,7 +450,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
     );
   }
 
-  if (it.kind === 'delivery') return <Delivered p={p} title={video?.title} />;
+  if (it.kind === 'delivery') return <Delivered p={p} title={video?.title} id={it.id} brand={brand} />;
 
   if (it.status === 'superseded') {
     return (
