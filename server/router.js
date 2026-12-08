@@ -8,7 +8,7 @@
 
 import { makeDb, mockFile } from './db.js';
 import { currentUser } from './auth.js';
-import { writeScript, voiceTakes, designFrames, cleanScript } from './ai.js';
+import { writeScript, voiceTakes, designFrames, cleanScript, voiceText } from './ai.js';
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 
@@ -160,7 +160,10 @@ async function route(request, env) {
       // Generate the next stage before changing anything, so a failure leaves the video as it was.
       const next = NEXT[stage];
       let nextPayload = null;
-      if (next === 'voiceover') nextPayload = { text: payload.text, takes: await voiceTakes(env, db, brand, video.id, payload.text) };
+      if (next === 'voiceover') {
+        const spoken = payload.voice || voiceText(payload.text);
+        nextPayload = { text: spoken, takes: await voiceTakes(env, db, brand, video.id, spoken) };
+      }
       if (next === 'frames') {
         const script = (await approvedOutput(db, video.id, 'script')).payload.text;
         const take = payload.takes[payload.picked];
@@ -241,7 +244,11 @@ async function route(request, env) {
     if (seg[2] === 'publish' && method === 'POST') {
       if (item.status !== 'pending') throw new HttpError(409, 'Already published.');
       const payload = { ...item.payload, ...(body.payload || {}), published_at: new Date().toISOString() };
-      if (item.kind === 'script' && typeof payload.text === 'string') payload.text = cleanScript(payload.text);
+      if (item.kind === 'script' && body.payload?.text !== undefined) {
+        // The admin edited the script: the narration follows the edited lines.
+        payload.text = cleanScript(payload.text);
+        payload.voice = voiceText(payload.text);
+      }
       await db.update('items', { id: item.id }, { status: 'published', payload });
       return json(await videoDetail(db, video.id, true));
     }

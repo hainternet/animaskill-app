@@ -42,6 +42,7 @@ export function mockScript(brief, feedback, previous) {
   return {
     title: brief.trim().split(/\s+/).slice(0, 4).join(' ') || 'New video',
     text,
+    voice: text.split('\n').map((l) => l.trim()).filter(Boolean).join(' '),
     notes: feedback
       ? `Demo mode: no AI is connected, so the script stayed the same. With a Claude key, your note ("${feedback}") would be applied here.`
       : 'Demo mode: your text is used as the script as is. With a Claude key, it would be written in the brand’s voice.',

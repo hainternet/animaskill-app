@@ -60,14 +60,19 @@ export async function writeScript(env, brand, { brief, previous, feedback }) {
   if (!env.ANTHROPIC_API_KEY) return { ...mockScript(brief, feedback, previous), mock: true };
   const task = `Task: write the voiceover script for a short vertical video (1080x1920, about 15 seconds unless the brief says otherwise),
 in the brand's language. Keep it speakable: short lines, one idea per line, every claim allowed by the skill's claims rules.
-Punctuation: never end a line with a period. Keep question marks, exclamation marks and commas only where the sentence
-needs them. The line breaks already mark the pauses.
-JSON shape: {"title": short internal title in English, "text": the script with one line per line break, "notes": one or two sentences in English for the customer about the choices}`;
+Write it twice:
+- "text" is the script as the customer reads it: one idea per line, never a period at the end of a line (keep question
+  marks, exclamation marks and commas only where needed), numbers and symbols as digits (75%, 3).
+- "voice" is exactly the same words as the narrator should read them: one flowing paragraph, punctuated for natural
+  speech (a period only where a sentence really ends, commas for breaths, no break where a line continues the same
+  sentence), with numbers, percentages, phone numbers and symbols written out as spoken words.
+JSON shape: {"title": short internal title in English, "text": "...", "voice": "...", "notes": one or two sentences in English for the customer about the choices}`;
   const user = previous
     ? `Brief: ${brief}\n\nCurrent script:\n${previous}\n\nRequested changes: ${feedback}\nRevise the script.`
     : `Brief or draft from the customer:\n${brief}`;
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
-  return { ...result, text: cleanScript(result.text || ''), usage };
+  const text = cleanScript(result.text || '');
+  return { ...result, text, voice: (result.voice || '').trim() || voiceText(text), usage };
 }
 
 // Lines never end with a period on screen (an ellipsis stays).
@@ -79,15 +84,10 @@ export function cleanScript(text) {
     .trim();
 }
 
-// What the voice reads: the script with a period added to any line that ends without punctuation,
-// so the voice still pauses between lines.
+// Fallback narration when there's no separate voice text: the lines joined into one paragraph.
+// No periods are added, because many lines continue the same sentence.
 export function voiceText(text) {
-  return text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((l) => (/[.?!,:;…]$/.test(l) ? l : `${l}.`))
-    .join('\n');
+  return text.split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
 // ---------- Voiceover ----------
@@ -106,7 +106,7 @@ export async function voiceTakes(env, db, brand, videoId, text) {
       {
         method: 'POST',
         headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'content-type': 'application/json' },
-        body: JSON.stringify({ text: voiceText(text), model_id: env.ELEVENLABS_MODEL || 'eleven_v4', seed: 1000 + i * 37 }),
+        body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_v4', seed: 1000 + i * 37 }),
       },
     );
     if (!res.ok) throw new ServiceError('ElevenLabs', res.status, await res.text());
