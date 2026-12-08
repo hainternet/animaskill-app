@@ -2,7 +2,8 @@
 // Each falls back to canned output when its API key is missing, so the whole flow runs locally.
 
 import { mockScript, mockWords, mockWav } from './mock.js';
-import { ELEMENT_DOCS, EXAMPLE_SPEC, cleanSpec, fullSpec, retimedExample } from './spec.js';
+import { elementDocs, EXAMPLE_SPEC, cleanSpec, fullSpec, retimedExample } from './spec.js';
+import { FORMATS, formatOf } from './formats.js';
 
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 
@@ -56,9 +57,10 @@ ${task}
 Reply with one JSON object only, no prose around it.`;
 
 // ---------- Script ----------
-export async function writeScript(env, brand, { brief, previous, feedback }) {
+export async function writeScript(env, brand, { brief, previous, feedback, format }) {
+  const f = FORMATS[formatOf(format)];
   if (!env.ANTHROPIC_API_KEY) return { ...mockScript(brief, feedback, previous), mock: true };
-  const task = `Task: write the voiceover script for a short vertical video (1080x1920, about 15 seconds unless the brief says otherwise),
+  const task = `Task: write the voiceover script for a short ${f.label.toLowerCase()} video (${format || '9:16'}, for ${f.use}; about 15 seconds unless the brief says otherwise),
 in the brand's language. Keep it speakable: short lines, one idea per line, every claim allowed by the skill's claims rules.
 Write it twice:
 - "text" is the script as the customer reads it: one idea per line, never a period at the end of a line (keep question
@@ -196,20 +198,22 @@ function mockMusicVolume(feedback, current) {
   return null;
 }
 
-export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback, motionOnly }) {
+export async function designFrames(env, brand, { script, words, voice, voiceEnd, previous, feedback, motionOnly, format }) {
+  format = formatOf(format || previous?.format);
   if (!env.ANTHROPIC_API_KEY) {
-    const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd);
+    const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : retimedExample(voiceEnd, format);
     const vol = motionOnly ? mockMusicVolume(feedback, previous?.musicVolume ?? 0.14) : null;
-    return { spec: fullSpec(brand, cleanSpec(scenes), { voice, voiceEnd }), musicVolume: vol, musicOnly: vol != null, mock: true };
+    return { spec: fullSpec(brand, cleanSpec(scenes), { voice, voiceEnd, format }), musicVolume: vol, musicOnly: vol != null, mock: true };
   }
   const task = `Task: design this video as a scene spec. The spec is both the storyboard the customer approves
 (one still per scene) and the animation that gets rendered, so design real frames, timed to the approved voiceover:
 every element enters on the word it belongs to (use the word timings).
 
-${ELEMENT_DOCS}
+${elementDocs(format)}
 
 Here is a finished, approved video for reference, to show the level of detail and timing expected. It is for another
-brief: reuse the element types and the craft, not its content or layout, and make this video look clearly different.
+brief and is vertical (1080x1920): reuse the element types and the craft, not its content or layout, lay this video out
+for its own size, and make it look clearly different.
 <example>
 ${JSON.stringify(EXAMPLE_SPEC)}
 </example>
@@ -226,5 +230,5 @@ JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in Englis
   }
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
   const musicVolume = Number.isFinite(+result.musicVolume) ? Math.min(0.5, Math.max(0, +result.musicVolume)) : null;
-  return { spec: fullSpec(brand, cleanSpec(result), { voice, voiceEnd }), notes: result.notes, musicVolume, musicOnly: !!result.musicOnly && musicVolume != null, usage };
+  return { spec: fullSpec(brand, cleanSpec(result), { voice, voiceEnd, format }), notes: result.notes, musicVolume, musicOnly: !!result.musicOnly && musicVolume != null, usage };
 }

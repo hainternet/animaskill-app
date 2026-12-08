@@ -1,9 +1,9 @@
 // The element library. Every element in a scene spec has a `type`, a centre position (x, y in the
-// 1080x1920 frame), an entry time `at` (seconds, absolute), and optional `moves` (state changes)
+// frame, default the horizontal middle), an entry time `at` (seconds, absolute), and optional `moves` (state changes)
 // and `out` (exit time). Brand colours come from spec.brand, so the same library serves any client.
 
 import React from 'react';
-import { Img } from 'remotion';
+import { Img, useVideoConfig } from 'remotion';
 import { prog, land, gravity, move, clamp01, lerp, mix, exitStyle, asset } from './motion.js';
 
 const segmenter = new Intl.Segmenter('he', { granularity: 'grapheme' });
@@ -25,7 +25,8 @@ function units(text) {
 
 // ---------- Positioning wrapper ----------
 export function Place({ el, t, children, style }) {
-  let x = el.x ?? 540;
+  const { width } = useVideoConfig();
+  let x = el.x ?? width / 2;
   let y = el.y ?? 960;
   let scale = el.scale ?? 1;
   let opacity = 1;

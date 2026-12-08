@@ -15,8 +15,18 @@ async function client(env) {
   return import('./vendor/remotion-lambda-client.js');
 }
 
-export async function startRender(env, spec, videoId) {
+// Local development: the renderer started by `npm run dev` (scripts/local-render-server.mjs).
+const localUrl = (env, local) => env.LOCAL_RENDER_URL || (local ? 'http://localhost:8790' : null);
+
+export async function startRender(env, spec, videoId, { origin, local } = {}) {
   if (!hasLambda(env)) {
+    const base = localUrl(env, local);
+    if (base) {
+      try {
+        const res = await fetch(`${base}/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ spec, base: origin }) });
+        if (res.ok) return { id: (await res.json()).id, local: base, status: 'rendering', progress: 0, started: Date.now(), name: spec.name };
+      } catch { /* not running: fall back to the simulated render below */ }
+    }
     return { id: `demo-${Date.now()}`, demo: true, status: 'rendering', progress: 0, started: Date.now() };
   }
   const { renderMediaOnLambda } = await client(env);
@@ -41,6 +51,12 @@ export async function checkRender(env, render) {
   if (render.demo) {
     const p = Math.min(1, (Date.now() - render.started) / 8000);
     return p < 1 ? { ...render, progress: p } : { ...render, status: 'done', progress: 1, url: null };
+  }
+  if (render.local) {
+    const r = await (await fetch(`${render.local}/render/${render.id}`)).json();
+    if (r.status === 'failed') return { ...render, status: 'failed', error: r.error || 'Render failed' };
+    if (r.status === 'done') return { ...render, status: 'done', progress: 1, url: r.url };
+    return { ...render, progress: r.progress || 0 };
   }
   const { getRenderProgress } = await client(env);
   const r = await getRenderProgress({

@@ -1,11 +1,19 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { api } from './api.js';
+import { api, getConfig } from './api.js';
 import { BrandMark } from './App.jsx';
 import { Thumbnail, Player } from '@remotion/player';
 import { prefetch } from 'remotion';
 import { Video } from '../video/Video.jsx';
 
 const STAGES = ['script', 'voiceover', 'frames', 'animation'];
+// Shape helpers for the chosen video size.
+const ratio = (spec) => `${spec.width} / ${spec.height}`;
+const landscape = (spec) => spec.width > spec.height;
+const playerWidth = (spec) => (landscape(spec) ? 480 : spec.width === spec.height ? 360 : 300);
+export const formatLabel = (key) => {
+  const f = getConfig()?.formats?.[key];
+  return f ? `${f.label} ${key} · ${f.width}×${f.height}` : key;
+};
 const STAGE_LABEL = { script: 'Script', voiceover: 'Voiceover', frames: 'Frames', animation: 'Video' };
 const AI = ['script', 'voiceover', 'frames', 'animation'];
 const hasHebrew = (s) => /[֐-׿]/.test(s || '');
@@ -36,9 +44,13 @@ export default function VideoView({ id, isAdmin, onChange }) {
   useEffect(() => {
     if (data && data.items.length !== lastCount.current) {
       lastCount.current = data.items.length;
-      endRef.current?.scrollIntoView({ behavior: 'smooth' });
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
   }, [data]);
+  // As soon as something starts working, bring the "working on it" indicator into view.
+  useEffect(() => {
+    if (busy) requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
+  }, [busy]);
 
   if (!data) return error ? <div className="page"><div className="err">{error}</div></div> : null;
   const { video, brand, items, waiting } = data;
@@ -97,7 +109,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
           {isAdmin && <div className="brandtile" style={{ padding: 0, background: 'none' }}><BrandMark brand={brand} size={32} /></div>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span className="display" style={{ fontSize: 20 }}>{video.title}</span>
-            <span className="small">{isAdmin ? `${brand.name} · ` : ''}Vertical 1080×1920</span>
+            <span className="small">{isAdmin ? `${brand.name} · ` : ''}{formatLabel(video.format)}</span>
           </div>
         </div>
         <ol className="pills">
@@ -116,7 +128,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
             busy={busy} act={act} take={take} setTake={setTake}
             frameNotes={frameNotes} setOpenFrame={setOpenFrame}
             rounds={{ used, included: brand.included_rounds, credits: brand.credits }}
-            brand={brand}
+            brand={brand} video={video}
           />
         ))}
         {waiting && !isAdmin && (
@@ -130,7 +142,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
         {stage === 'animation' && <RenderStatus render={video.render} isAdmin={isAdmin} busy={busy} onRetry={() => act('render', `/videos/${id}/render`)} />}
         {stage === 'animation' && isAdmin && video.render?.status === 'failed' && <Deliver busy={busy} onDeliver={(url, note) => act('deliver', `/videos/${id}/deliver`, { url, note })} />}
         {error && <div className="err">{error}</div>}
-        <div ref={endRef} />
+        <div ref={endRef} style={{ scrollMarginBottom: 140 }} />
       </div>
 
       {AI.includes(stage) && !video.render && (
@@ -198,26 +210,33 @@ function MusicChoice({ p, brand, canPick, busy, onPick }) {
         <span style={{ fontSize: 22 }} aria-hidden="true">♪</span>
         <span style={{ fontSize: 14, flex: 1, minWidth: 0 }}><span className="small" style={{ display: 'block' }}>Background music</span><strong>{label}</strong></span>
         {canPick && <button className="btn ghost sm" disabled={!!busy} onClick={() => setOpen(true)}>{m ? 'Change music' : 'Choose music'}</button>}
-        {canPick && p.spec.music && <VolumeSlider value={p.spec.musicVolume ?? 0.14} busy={busy} onCommit={(v) => onPick({ volume: v })} />}
+        {canPick && <VolumeSlider value={p.spec.musicVolume ?? 0.14} busy={busy} disabled={!p.spec.music} onCommit={(v) => onPick({ volume: v })} />}
       </div>
       {open && <MusicModal brand={brand} current={p.music_id} onClose={() => setOpen(false)} onPick={async (body) => { setOpen(false); await onPick(body); }} />}
     </>
   );
 }
 
-function VolumeSlider({ value, busy, onCommit }) {
+function VolumeSlider({ value, busy, disabled, onCommit }) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   const commit = () => { if (Math.abs(v - value) > 0.001) onCommit(v); };
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', fontSize: 13, color: 'var(--ink2)' }}>
       Music volume
-      <input type="range" min="0" max="0.4" step="0.01" value={v} disabled={!!busy} style={{ flex: 1 }}
+      <input type="range" min="0" max="0.4" step="0.01" value={v} disabled={!!busy || disabled} style={{ flex: 1 }}
         onChange={(e) => setV(+e.target.value)} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-      <span style={{ width: 36, textAlign: 'right' }}>{Math.round((v / 0.4) * 100)}%</span>
+      <span style={{ width: disabled ? 'auto' : 36, textAlign: 'right' }}>{disabled ? 'choose a track first' : `${Math.round((v / 0.4) * 100)}%`}</span>
     </label>
   );
 }
+
+const MUSIC_CATEGORIES = [
+  ['Upbeat', 'upbeat positive'], ['Corporate', 'corporate business'], ['Inspiring', 'inspiring motivational'],
+  ['Calm', 'calm relaxing'], ['Happy', 'happy cheerful'], ['Energetic', 'energetic powerful'],
+  ['Cinematic', 'cinematic epic'], ['Electronic', 'electronic'], ['Acoustic', 'acoustic guitar'],
+  ['Piano', 'piano'], ['Hip hop', 'hip hop beat'], ['Lo-fi', 'lofi chill'],
+];
 
 function MusicModal({ brand, current, onClose, onPick }) {
   const library = brand?.music || [];
@@ -227,14 +246,18 @@ function MusicModal({ brand, current, onClose, onPick }) {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
-  const search = async (nextPage = 1) => {
+  const [cat, setCat] = useState('');
+  const search = async (nextPage = 1, query = q) => {
     setLoading(true); setErr('');
     try {
-      const r = await api(`/music/search?q=${encodeURIComponent(q)}&page=${nextPage}`);
+      const r = await api(`/music/search?q=${encodeURIComponent(query)}&page=${nextPage}`);
       setRes(nextPage === 1 ? r : { ...r, results: [...(res?.results || []), ...r.results.filter((t) => !res?.results.some((x) => x.id === t.id))] });
       setPage(r.nextPage || nextPage + 1);
     } catch (e) { setErr(e.message); } finally { setLoading(false); }
   };
+  useEffect(() => {
+    if (tab === 'search' && !res && !loading) { setCat(MUSIC_CATEGORIES[0][0]); setQ(MUSIC_CATEGORIES[0][1]); search(1, MUSIC_CATEGORIES[0][1]); }
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const row = (key, title, sub, src, badge, onUse, active) => (
     <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -260,17 +283,62 @@ function MusicModal({ brand, current, onClose, onPick }) {
         {tab === 'library' && <div>{library.map((t) => row(t.id, t.name, 'From your brand’s library', t.url, null, () => onPick({ track_id: t.id }), current === t.id))}</div>}
         {tab === 'search' && (
           <>
-            <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); search(1); }}>
-              <label className="field">Describe the mood or style<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. upbeat corporate, calm piano, energetic electronic" autoFocus /></label>
+            <div className="cats">
+              {MUSIC_CATEGORIES.map(([label, query]) => (
+                <button key={label} type="button" className={`cat ${cat === label ? 'on' : ''}`} disabled={loading}
+                  onClick={() => { setCat(label); setQ(query); search(1, query); }}>{label}</button>
+              ))}
+            </div>
+            <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); setCat(''); search(1, q); }}>
+              <label className="field">Or describe the mood or style<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. upbeat corporate, calm piano, energetic electronic" /></label>
               <button className="btn" style={{ flex: 'none' }} disabled={loading}>{loading ? 'Searching…' : 'Search'}</button>
             </form>
             <span className="tiny">Free music from Openverse, showing only tracks whose licence allows use in a business video. Tracks marked “CC BY” need a credit in the post, and you'll get the line to paste with your finished video.</span>
             {err && <div className="err">{err}</div>}
             {res && res.results.length === 0 && <span className="small">No tracks found. Try other words.</span>}
             <div>{res?.results.map((t) => row(t.id, t.title, `${t.creator || 'Unknown artist'} · ${fmtDur(t.duration)} · ${t.source}`, t.url, LICENSE_LABEL[t.license], () => onPick({ openverse_id: t.id }), current === `ov:${t.id}`))}</div>
-            {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page)}>More results</button>}
+            {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page, q)}>More results</button>}
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+const fileName = (t) => (t || 'video').replace(/[^\p{L}\p{N} _-]+/gu, '').trim().replace(/\s+/g, ' ') || 'video';
+function downloadUrl(url, title) {
+  if (!url) return null;
+  if (url.includes('localhost:8790/files/')) return `${url}?download=1&name=${encodeURIComponent(fileName(title))}`;
+  return url; // AWS renders are already set to download
+}
+
+// The finished video: player, a clear Download button, and the music credit when one is needed.
+function Delivered({ p, title }) {
+  const spec = p.spec;
+  const w = spec ? playerWidth(spec) : 300;
+  const dl = downloadUrl(p.url, title);
+  return (
+    <div className="card">
+      <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div style={{ width: w, aspectRatio: spec ? ratio(spec) : '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000', flex: 'none' }}>
+          {p.url
+            ? <video src={`${p.url}#t=1.5`} controls preload="metadata" style={{ width: '100%', height: '100%', display: 'block' }} />
+            : spec && <PreviewPlayer spec={spec} />}
+        </div>
+        <div style={{ flex: 1, minWidth: 240, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <span className="display" style={{ fontSize: 22 }}>Your video is ready 🎬</span>
+          {dl ? (
+            <a href={dl} download={`${fileName(title)}.mp4`} className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '13px 22px', fontSize: 15 }}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v9M4 7.5 8 11.5 12 7.5M2.5 14h11" /></svg>
+              Download MP4
+            </a>
+          ) : (
+            <span className="small" style={{ lineHeight: 1.5 }}>No video file in this setup: nothing renders the MP4 here, so the animation plays in the browser instead.</span>
+          )}
+          {spec && <span className="small">{formatLabel(spec.format || '9:16')}</span>}
+          {p.note && <span className="small">{p.note}</span>}
+          <MusicCredit music={p.music} />
+        </div>
       </div>
     </div>
   );
@@ -293,7 +361,7 @@ function RenderStatus({ render, isAdmin, busy, onRetry }) {
   );
 }
 
-function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame, rounds, brand }) {
+function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame, rounds, brand, video }) {
   const [showOld, setShowOld] = useState(false);
   const p = it.payload;
 
@@ -316,28 +384,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
     );
   }
 
-  if (it.kind === 'delivery' && !p.url && p.spec) {
-    return (
-      <div className="card">
-        <span style={{ fontWeight: 600 }}>Your video is ready 🎬</span>
-        <div style={{ width: 300, aspectRatio: '9 / 16', borderRadius: 12, overflow: 'hidden' }}><PreviewPlayer spec={p.spec} /></div>
-        <span className="small">Demo mode: no render service is set up, so this plays the animation in the browser instead of an MP4 file.</span>
-        <MusicCredit music={p.music} />
-      </div>
-    );
-  }
-  if (it.kind === 'delivery') {
-    return (
-      <div className="card">
-        <span style={{ fontWeight: 600 }}>Your video is ready 🎬</span>
-        {/\.(mp4|webm|mov)(\?|$)/i.test(p.url)
-          ? <><video src={p.url} controls style={{ width: 300, borderRadius: 12, background: '#000' }} /><a href={p.url} className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>Download MP4</a></>
-          : <a href={p.url} target="_blank" rel="noreferrer" className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none' }}>Open the video</a>}
-        {p.note && <span className="small">{p.note}</span>}
-        <MusicCredit music={p.music} />
-      </div>
-    );
-  }
+  if (it.kind === 'delivery') return <Delivered p={p} title={video?.title} />;
 
   if (it.status === 'superseded') {
     return (
@@ -406,7 +453,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
     // Player on the left, everything to act on beside it, so it all fits on one screen.
     return (
       <div style={{ display: 'flex', gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div key={p.spec.music || 'none'} style={{ width: 300, flex: 'none', aspectRatio: '9 / 16', borderRadius: 14, overflow: 'hidden', background: '#000' }}>
+        <div key={p.spec.music || 'none'} style={{ width: playerWidth(p.spec), flex: 'none', aspectRatio: ratio(p.spec), borderRadius: 14, overflow: 'hidden', background: '#000' }}>
           <PreviewPlayer spec={p.spec} initialFrame={Math.round((p.spec.scenes[0]?.end ?? 2) * p.spec.fps) - 6} />
         </div>
         <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -429,7 +476,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
         <span style={{ lineHeight: 1.5 }}>
           {p.notes ? `${p.notes} ` : ''}Storyboard: {spec.scenes.length} frames timed to the voiceover.{interactive ? ' Click a frame to mark a change.' : ''}
         </span>
-        <div className="frames">
+        <div className="frames" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${landscape(spec) ? 230 : spec.width === spec.height ? 170 : 140}px, 1fr))` }}>
           {spec.scenes.map((sc, i) => (
             <div className="frame" key={sc.id}>
               <SceneThumb spec={spec} scene={sc} noted={interactive && !!frameNotes[sc.id]?.trim()} onClick={() => setOpenFrame?.({ spec, scene: sc, index: i })} />
@@ -482,7 +529,7 @@ function PreviewPlayer({ spec, ...rest }) {
 
 function SceneThumb({ spec, scene, noted, onClick, big }) {
   return (
-    <div className={`thumb ${noted ? 'noted' : ''}`} onClick={onClick} style={big ? { height: '100%', cursor: 'default' } : undefined}>
+    <div className={`thumb ${noted ? 'noted' : ''}`} onClick={onClick} style={{ aspectRatio: ratio(spec), ...(big ? { height: '100%', cursor: 'default' } : {}) }}>
       <Thumbnail {...playerProps(spec)} frameToDisplay={stillFrame(spec, scene)} style={{ width: '100%', height: '100%' }} />
     </div>
   );
@@ -495,7 +542,7 @@ function FrameModal({ open, editable, note, onSave, onClose }) {
   return (
     <div className="modal" onClick={onClose}>
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="big"><SceneThumb spec={spec} scene={scene} big /></div>
+        <div className="big" style={{ aspectRatio: ratio(spec), ...(landscape(spec) ? { height: 'auto', width: 'min(60vw, 720px)' } : {}) }}><SceneThumb spec={spec} scene={scene} big /></div>
         <div className="modal-side">
           <span className="display" style={{ fontSize: 20 }}>Frame {String(index + 1).padStart(2, '0')}</span>
           <span className="small">{scene.start} to {scene.end} s</span>
@@ -603,6 +650,7 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
   const [brief, setBrief] = useState('');
   const [title, setTitle] = useState('');
   const [brandId, setBrandId] = useState('');
+  const [format, setFormat] = useState('9:16');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const full = !isAdmin && me.brand && me.brand.used >= me.brand.plan_videos;
@@ -621,6 +669,17 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
           </select>
         </label>
       )}
+      <div className="field">Video size
+        <div className="sizes">
+          {Object.entries(getConfig().formats || {}).map(([key, f]) => (
+            <button key={key} type="button" className={`size ${format === key ? 'on' : ''}`} onClick={() => setFormat(key)}>
+              <span className="shape"><span style={{ aspectRatio: `${f.width} / ${f.height}`, ...(f.width >= f.height ? { width: 44 } : { height: 44 }) }} /></span>
+              <strong>{f.label} {key}</strong>
+              <span className="tiny">{f.use}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <label className="field">Video name (optional)<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Site manager course" /></label>
       <label className="field">Script or brief
         <textarea rows={7} dir="auto" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="קורס מנהל עבודה במכללת אורנ'ס. 3 שנים בשלד אצל קבלן רשום? …" />
@@ -631,7 +690,7 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
         className="btn dark" style={{ alignSelf: 'flex-start' }} disabled={busy || !brief.trim() || full || (isAdmin && !brandId)}
         onClick={async () => {
           setBusy(true); setError('');
-          try { onCreated(await api('/videos', { method: 'POST', body: { brief, title, brand_id: brandId } })); }
+          try { onCreated(await api('/videos', { method: 'POST', body: { brief, title, brand_id: brandId, format } })); }
           catch (e) { setError(e.message); setBusy(false); }
         }}
       >{busy ? 'Writing the script…' : 'Start the video'}</button>

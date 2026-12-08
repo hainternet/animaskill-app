@@ -2,9 +2,10 @@
 // and what the renderer turns into the MP4. One file, three uses.
 
 import EXAMPLE from '../video/specs/orens-site-manager.json';
+import { FORMATS, formatOf } from './formats.js';
 
-export const ELEMENT_DOCS = `Scene spec format (JSON). The frame is 1080x1920 at 30 fps; x and y are the element's CENTRE in px
-(x defaults to 540). Every time is in seconds from the start of the video. Elements appear at "at" and stay until their
+export const elementDocs = (fmt) => `Scene spec format (JSON). The frame is ${FORMATS[fmt].width}x${FORMATS[fmt].height} (${fmt}, ${FORMATS[fmt].label.toLowerCase()}) at 30 fps; x and y are the element's CENTRE in px
+(x defaults to the middle). Every time is in seconds from the start of the video. Elements appear at "at" and stay until their
 scene ends, or until "out" (a short exit). "moves" are state changes: [{ "at", "dur", "x", "y", "scale", "opacity", "gray" }].
 
 {
@@ -30,8 +31,7 @@ Element types (only these exist):
   that types itself in and gets its button clicked.
 - logo: { "type": "logo", "at", "y", "width" (at most 480), "hold" } the brand logo as one piece.
 
-Layout rules for vertical video: keep text and key graphics between y 160 and y 1500 (the bottom 420 px is covered by
-the app's buttons), the focal element in y 500 to 1300, hero lines 120 to 160 px, lead-in lines 52 to 76 px.
+Layout rules for this size: ${FORMATS[fmt].safe}.
 One focal element per scene. Every line must be readable and still for about 1 s before its scene ends.
 End on the logo alone, centred slightly above the middle, held for about 2.4 s after the voice ends.`;
 
@@ -60,12 +60,13 @@ export function cleanSpec(raw) {
 }
 
 // Wrap scenes with the brand and the approved voiceover into a full renderable spec.
-export function fullSpec(brand, scenes, { voice, voiceEnd }) {
+export function fullSpec(brand, scenes, { voice, voiceEnd, format }) {
+  const f = FORMATS[formatOf(format)];
   const last = scenes.scenes[scenes.scenes.length - 1];
   const duration = Math.max(last ? last.end : 0, (voiceEnd || 0) + 2);
   return {
     name: brand.name,
-    fps: 30, width: 1080, height: 1920,
+    fps: 30, width: f.width, height: f.height, format: formatOf(format),
     duration: +duration.toFixed(2),
     voice, music: null, musicVolume: num(brand.music_volume, 0.14), // music is picked per video at the animation step
     brand: { ...brandTokens(brand), name: brand.name, logo: brand.logo_url || null },
@@ -86,18 +87,31 @@ export function brandTokens(brand) {
 
 // Mock mode: the Orens example, retimed to the length of the voiceover.
 const TIME_KEYS = ['at', 'start', 'end', 'typeAt', 'clickAt', 'out'];
-export function retimedExample(voiceEnd) {
-  const f = (voiceEnd || 13.4) / 13.4;
+export function retimedExample(voiceEnd, format) {
+  const tf = (voiceEnd || 13.4) / 13.4;
   const walk = (o) => {
     if (Array.isArray(o)) return o.map(walk);
     if (o && typeof o === 'object') {
       const r = {};
-      for (const [k, v] of Object.entries(o)) r[k] = TIME_KEYS.includes(k) && typeof v === 'number' ? +(v * f).toFixed(2) : walk(v);
+      for (const [k, v] of Object.entries(o)) r[k] = TIME_KEYS.includes(k) && typeof v === 'number' ? +(v * tf).toFixed(2) : walk(v);
       return r;
     }
     return o;
   };
-  return walk(EXAMPLE_SPEC);
+  const timed = walk(EXAMPLE_SPEC);
+  const f = FORMATS[formatOf(format)];
+  if (f.width === 1080 && f.height === 1920) return timed;
+  // Demo mode only: squeeze the vertical example into the chosen size.
+  const sx = f.width / 1080, sy = f.height / 1920, k = Math.min(sx, sy);
+  const scaleEl = (e) => {
+    const o = { ...e };
+    if (o.x != null) o.x = Math.round(o.x * sx); else o.x = Math.round(f.width / 2);
+    if (o.y != null) o.y = Math.round(o.y * sy);
+    for (const key of ['size', 'width', 'gap']) if (typeof o[key] === 'number') o[key] = Math.round(o[key] * k);
+    if (o.moves) o.moves = o.moves.map((m) => ({ ...m, ...(m.y != null ? { y: Math.round(m.y * sy) } : {}), ...(m.x != null ? { x: Math.round(m.x * sx) } : {}) }));
+    return o;
+  };
+  return { scenes: timed.scenes.map((sc) => ({ ...sc, elements: sc.elements.map(scaleEl) })), overlays: timed.overlays.map(scaleEl) };
 }
 
 // Stills for the storyboard: one per scene, shortly before it ends.

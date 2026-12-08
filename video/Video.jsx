@@ -19,11 +19,13 @@ function useFonts() {
 }
 
 function Background({ t, brand }) {
+  const { width: W, height: H } = useVideoConfig();
   const a = Math.sin(t * 0.35), b = Math.cos(t * 0.27);
+  const kx = W / 1080, ky = H / 1920, k = Math.max(kx, ky);
   return (
     <AbsoluteFill style={{ background: `linear-gradient(180deg, ${brand.bgTop} 0%, ${brand.bg} 55%, ${brand.bgDeep} 100%)` }}>
-      <div style={{ position: 'absolute', width: 1100, height: 1100, borderRadius: '50%', left: -320 + a * 90, top: 120 + b * 120, background: `radial-gradient(circle, ${brand.bg2}cc 0%, ${brand.bg2}00 70%)` }} />
-      <div style={{ position: 'absolute', width: 1300, height: 1300, borderRadius: '50%', left: 300 - b * 110, top: 900 + a * 100, background: `radial-gradient(circle, ${brand.glow}26 0%, ${brand.glow}00 68%)` }} />
+      <div style={{ position: 'absolute', width: 1100 * k, height: 1100 * k, borderRadius: '50%', left: (-320 + a * 90) * kx, top: (120 + b * 120) * ky, background: `radial-gradient(circle, ${brand.bg2}cc 0%, ${brand.bg2}00 70%)` }} />
+      <div style={{ position: 'absolute', width: 1300 * k, height: 1300 * k, borderRadius: '50%', left: (300 - b * 110) * kx, top: (900 + a * 100) * ky, background: `radial-gradient(circle, ${brand.glow}26 0%, ${brand.glow}00 68%)` }} />
     </AbsoluteFill>
   );
 }
@@ -39,6 +41,7 @@ function Elements({ list, t, brand }) {
 }
 
 function Scene({ scene, next, t, brand }) {
+  const { width: W, height: H } = useVideoConfig();
   const len = scene.end - scene.start;
   // camera: slow push, plus a decaying jolt after each stamp lands
   const push = lerp(1, 1.03, clamp01((t - scene.start) / len));
@@ -66,17 +69,17 @@ function Scene({ scene, next, t, brand }) {
 
   if (tin === 'ring' && t < scene.start + T_RING + 0.2) {
     const p = prog(t, scene.start, T_RING);
-    const r = lerp(0, 2500, p);
-    const cy = 2050;
+    const r = lerp(0, Math.hypot(W, H) * 1.2, p);
+    const cy = H + 130;
     content = (
       <>
-        <AbsoluteFill style={{ clipPath: `circle(${r}px at 540px ${cy}px)` }}>
+        <AbsoluteFill style={{ clipPath: `circle(${r}px at ${W / 2}px ${cy}px)` }}>
           <Background t={t} brand={brand} />
           {content}
         </AbsoluteFill>
-        <svg width="1080" height="1920" style={{ position: 'absolute', inset: 0 }}>
+        <svg width={W} height={H} style={{ position: 'absolute', inset: 0 }}>
           <defs><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={brand.ringFrom} /><stop offset="1" stopColor={brand.ringTo} /></linearGradient></defs>
-          <circle cx="540" cy={cy} r={Math.max(0, r)} fill="none" stroke="url(#rg)" strokeWidth={lerp(70, 40, p)} opacity={1 - clamp01((p - 0.85) / 0.15)} />
+          <circle cx={W / 2} cy={cy} r={Math.max(0, r)} fill="none" stroke="url(#rg)" strokeWidth={lerp(70, 40, p)} opacity={1 - clamp01((p - 0.85) / 0.15)} />
         </svg>
       </>
     );

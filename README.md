@@ -34,6 +34,9 @@ npm install
 npm run dev          # http://localhost:8788
 ```
 
+`npm run dev` also starts a local renderer (port 8790) that turns approved videos into real MP4 files on your computer,
+the same way Remotion on AWS does in production; the first render takes a little longer while it prepares.
+
 With no keys, everything runs on an in-memory database with canned AI output and a "pick who to be" login
 (Orens College as the customer, or the admin). Data resets when the server restarts.
 
@@ -42,7 +45,7 @@ To use the real AI locally, copy `.dev.vars.example` to `.dev.vars` and add `ANT
 
 ## Set it up for real (Supabase + Cloudflare)
 
-1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql`, `003_render.sql`, `004_animation_step.sql` and `005_music_library.sql`.
+1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql` through `006_video_format.sql`, in order.
    Under Authentication → URL configuration, set the site URL to your Pages address.
 2. **Add yourself and the first brand** (SQL editor):
    ```sql

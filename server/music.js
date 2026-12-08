@@ -4,6 +4,11 @@
 // no ShareAlike (it would force the client's video under the same open licence).
 
 const API = 'https://api.openverse.org/v1/audio/';
+
+// Shown to the customer as is.
+export class MusicError extends Error {
+  constructor(message) { super(message); this.status = 503; this.detail = `Openverse: ${message}`; }
+}
 const ALLOWED = new Set(['cc0', 'pdm', 'by']);
 
 const headers = (env) => ({
@@ -33,10 +38,12 @@ export async function searchMusic(env, q, page = 1) {
   let p = page, more = true;
   while (results.length < MIN && more && p < page + 3) {
     const qs = new URLSearchParams({ q: q || 'background', category: 'music', license: 'cc0,pdm,by', page_size: '20', page: String(p), filter_dead: 'true', mature: 'false' });
-    const res = await fetch(`${API}?${qs}`, { headers: headers(env) });
+    let res;
+    try { res = await fetch(`${API}?${qs}`, { headers: headers(env) }); }
+    catch { if (results.length) break; throw new MusicError('Couldn’t reach the free music library. Check your internet connection and try again.'); }
     if (!res.ok) {
       if (results.length) break;
-      throw new Error(`Music search is unavailable right now (${res.status}).`);
+      throw new MusicError(`The free music library isn’t answering right now (${res.status}). Try again in a minute.`);
     }
     const data = await res.json();
     for (const t of (data.results || []).map(toTrack)) {

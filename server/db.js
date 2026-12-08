@@ -122,7 +122,7 @@ function mockDb(env) {
 }
 
 function defaults(table) {
-  if (table === 'videos') return { stage: 'script', format: '1080x1920', rounds: { script: 0, voiceover: 0, frames: 0 } };
+  if (table === 'videos') return { stage: 'script', format: '9:16', rounds: { script: 0, voiceover: 0, frames: 0 } };
   if (table === 'items') return { author: 'ai', status: 'published', payload: {} };
   if (table === 'brands') return { plan_videos: 4, included_rounds: 2, credits: 0, skill_md: '', review_required: false };
   return {};

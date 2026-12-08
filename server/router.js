@@ -11,6 +11,7 @@ import { currentUser } from './auth.js';
 import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVoice } from './ai.js';
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
+import { FORMATS, formatOf } from './formats.js';
 
 // The animation step is the frames in motion: the customer approves it before the MP4 is rendered.
 const AI_STAGES = ['script', 'voiceover', 'frames', 'animation'];
@@ -45,6 +46,7 @@ async function route(request, env) {
   const path = url.pathname.replace(/^\/api/, '');
   const method = request.method;
   const db = makeDb(env);
+  env = { ...env, __origin: url.origin };
 
   // Local audio (mock storage)
   if (path.startsWith('/files/') && db.kind === 'mock') {
@@ -66,6 +68,7 @@ async function route(request, env) {
 
   if (path === '/config') {
     return json({
+      formats: FORMATS,
       mode: db.kind,
       supabaseUrl: env.SUPABASE_URL || null,
       supabaseAnonKey: env.SUPABASE_ANON_KEY || null,
@@ -110,8 +113,9 @@ async function route(request, env) {
       const s = await brandSummary(db, brand);
       if (s.used >= s.plan_videos) throw new HttpError(402, 'All videos in this month’s plan are used.', 'plan_full');
     }
-    const draft = await writeScript(env, brand, { brief });
-    const video = await db.insert('videos', { brand_id: brand.id, title: (body.title || draft.title || 'New video').slice(0, 80) });
+    const format = FORMATS[body.format] ? body.format : '9:16';
+    const draft = await writeScript(env, brand, { brief, format });
+    const video = await db.insert('videos', { brand_id: brand.id, title: (body.title || draft.title || 'New video').slice(0, 80), format });
     await db.insert('items', { video_id: video.id, kind: 'message', stage: 'script', author: isAdmin ? 'admin' : 'customer', payload: { text: brief } });
     await db.insert('items', { video_id: video.id, kind: 'script', stage: 'script', status: outputStatus(brand), payload: outputPayload(brand, draft) });
     return json(await videoDetail(db, video.id, isAdmin));
@@ -184,7 +188,7 @@ async function route(request, env) {
         const script = (await approvedOutput(db, video.id, 'script')).payload.text;
         const take = payload.takes[payload.picked];
         const voiceEnd = take.duration || take.words.at(-1)?.end || 0;
-        nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd })), script, words: take.words, voice: take.url, voiceEnd };
+        nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd, format: formatOf(video.format) })), script, words: take.words, voice: take.url, voiceEnd };
       }
       if (stage === 'frames') nextPayload = { spec: payload.spec, script: payload.script, words: payload.words, voice: payload.voice, voiceEnd: payload.voiceEnd };
       await db.update('items', { id: out.id }, { status: 'approved', payload });
@@ -343,7 +347,7 @@ const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefin
 
 async function kickRender(env, db, videoId, spec) {
   let render;
-  try { render = await startRender(env, spec, videoId); }
+  try { render = await startRender(env, spec, videoId, { origin: env.__origin, local: db.kind === 'mock' }); }
   catch (e) { console.error(e); render = { status: 'failed', error: e.message }; }
   await db.update('videos', { id: videoId }, { render });
 }
@@ -366,7 +370,7 @@ async function advanceRender(env, db, video) {
 async function regenerate(env, db, brand, video, stage, current, feedback, overrideText) {
   if (stage === 'script') {
     const brief = (await db.select('items', { video_id: video.id, kind: 'message' }, { order: 'created_at', limit: 1 }))[0]?.payload.text || '';
-    return writeScript(env, brand, { brief, previous: current.text, feedback });
+    return writeScript(env, brand, { brief, previous: current.text, feedback, format: formatOf(video.format) });
   }
   if (stage === 'voiceover') {
     const settings = current.settings || {};
@@ -384,7 +388,7 @@ async function regenerate(env, db, brand, video, stage, current, feedback, overr
     return { text: r.voice, settings: r.settings, takes, feedback, notes: r.notes, usage: r.usage };
   }
   if (stage === 'frames') {
-    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback });
+    const r = await designFrames(env, brand, { script: current.script, words: current.words, voice: current.voice, voiceEnd: current.voiceEnd, previous: current.spec, feedback, format: formatOf(video.format) });
     return { ...current, ...r };
   }
   if (stage === 'animation') {
@@ -464,7 +468,7 @@ async function videoDetail(db, videoId, isAdmin) {
     items = items.map(({ payload, ...rest }) => ({ ...rest, payload: stripInternal(payload) }));
   }
   return {
-    video: { ...video, status: (await videoSummary(db, video, isAdmin)).status },
+    video: { ...video, format: formatOf(video.format), status: (await videoSummary(db, video, isAdmin)).status },
     brand: { ...(await brandSummary(db, brand)), review_required: !!brand.review_required },
     items,
     waiting,
