@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run prepare-server && vite build && concurrently -k -n app,render -c blue,magenta \"wrangler pages dev dist --port 8788\" \"node scripts/local-render-server.mjs\"",
+    "dev": "npm run prepare-server && vite build && concurrently -n app,render -c blue,magenta \"wrangler pages dev dist --port 8788\" \"node scripts/local-render-server.mjs\"",
     "dev:ui": "vite",
     "build": "npm run prepare-server && vite build",
     "deploy": "npm run build && wrangler pages deploy dist --project-name animaskill-app",

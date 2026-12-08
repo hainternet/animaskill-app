@@ -64,6 +64,19 @@ const send = (res, code, body) => {
 };
 
 http.createServer(async (req, res) => {
+  try { await handle(req, res); }
+  catch (e) {
+    console.error('[render] request failed:', e.message);
+    if (!res.headersSent) { res.writeHead(500, { 'content-type': 'text/plain' }); }
+    res.end('Something went wrong.');
+  }
+}).listen(PORT, () => console.log(`[render] local renderer ready on http://localhost:${PORT}`));
+
+// Never let one bad request take the renderer down.
+process.on('uncaughtException', (e) => console.error('[render] error:', e.message));
+process.on('unhandledRejection', (e) => console.error('[render] error:', e?.message || e));
+
+async function handle(req, res) {
   const u = new URL(req.url, `http://localhost:${PORT}`);
   if (req.method === 'POST' && u.pathname === '/render') {
     let raw = '';
@@ -88,7 +101,12 @@ http.createServer(async (req, res) => {
     let size;
     try { size = statSync(file).size; } catch { res.writeHead(404); return res.end(); }
     const headers = { 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'access-control-allow-origin': '*' };
-    if (u.searchParams.get('download')) headers['content-disposition'] = `attachment; filename="${u.searchParams.get('name') || 'video'}.mp4"`;
+    if (u.searchParams.get('download')) {
+      // Headers only take plain ASCII, so Hebrew names go in the encoded filename* form, with an ASCII fallback.
+      const name = `${u.searchParams.get('name') || 'video'}.mp4`;
+      const ascii = name.replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '').trim() || 'video.mp4';
+      headers['content-disposition'] = `attachment; filename="${ascii === '.mp4' ? 'video.mp4' : ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+    }
     const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
     if (range) {
       const start = range[1] ? +range[1] : 0;
@@ -100,4 +118,4 @@ http.createServer(async (req, res) => {
     return createReadStream(file).pipe(res);
   }
   send(res, 404, { error: 'Not found' });
-}).listen(PORT, () => console.log(`[render] local renderer ready on http://localhost:${PORT}`));
+}
