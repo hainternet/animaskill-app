@@ -12,6 +12,7 @@ import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVo
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 import { randomProducts } from './products.js';
+import { listVoices, voiceOptions } from './voices.js';
 import { packOf } from './spec.js';
 import { FORMATS, formatOf } from './formats.js';
 import { videoCosts } from './costs.js';
@@ -130,7 +131,13 @@ async function route(request, env) {
   if (seg[0] === 'videos' && seg[1]) {
     const video = await db.get('videos', { id: seg[1] });
     if (!video || (!isAdmin && video.brand_id !== user.brand_id)) throw new HttpError(404, 'Video not found.');
-    const brand = await db.get('brands', { id: video.brand_id });
+    const brandRow = await db.get('brands', { id: video.brand_id });
+    // The voice the customer picked for this video (one of the brand's options) replaces the brand's default.
+    const brand = { ...brandRow, voice_id: video.voice_id || brandRow.voice_id };
+
+    if (seg[2] === 'voices' && method === 'GET') {
+      return json({ voices: await listVoices(env, brandRow), picked: video.voice_id || brandRow.voice_id || null });
+    }
 
     if (!seg[2] && method === 'GET') {
       if (video.stage === 'animation') await advanceRender(env, db, video);
@@ -178,6 +185,11 @@ async function route(request, env) {
       if (out?.status === 'approved') throw new HttpError(409, 'This step is already approved.');
       if (!out || out.status !== 'published') throw new HttpError(409, 'Your designer is still reviewing this step.');
       const payload = { ...out.payload };
+      if (stage === 'script' && body.voice_id) {
+        if (!voiceOptions(brandRow).includes(body.voice_id)) throw new HttpError(400, 'That voice isn’t one of this brand’s options.');
+        await db.update('videos', { id: video.id }, { voice_id: body.voice_id });
+        brand.voice_id = body.voice_id;
+      }
       if (stage === 'voiceover') {
         const take = Number(body.take);
         if (!payload.takes?.[take]) throw new HttpError(400, 'Pick a take first.');
@@ -300,7 +312,8 @@ async function route(request, env) {
     const item = await db.get('items', { id: seg[1] });
     if (!item) throw new HttpError(404, 'Item not found.');
     const video = await db.get('videos', { id: item.video_id });
-    const brand = await db.get('brands', { id: video.brand_id });
+    const brandRow = await db.get('brands', { id: video.brand_id });
+    const brand = video.voice_id ? { ...brandRow, voice_id: video.voice_id } : brandRow;
 
     if (seg[2] === 'publish' && method === 'POST') {
       if (item.status !== 'pending') throw new HttpError(409, 'Already published.');
@@ -327,7 +340,7 @@ async function route(request, env) {
   if (path === '/admin/brands' && method === 'GET') {
     const brands = await db.select('brands', {}, { order: 'created_at' });
     const out = [];
-    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, review_required: !!b.review_required, tokens: b.tokens || null, logo_url: b.logo_url || null, music: b.music || [], music_volume: b.music_volume ?? 0.14, pack: b.pack || 'orens' });
+    for (const b of brands) out.push({ ...(await brandSummary(db, b)), skill_md: b.skill_md, voice_id: b.voice_id, voice_options: b.voice_options || [], site_url: b.site_url || '', review_required: !!b.review_required, tokens: b.tokens || null, logo_url: b.logo_url || null, music: b.music || [], music_volume: b.music_volume ?? 0.14, pack: b.pack || 'orens' });
     return json(out);
   }
   if (path === '/admin/brands' && method === 'POST') {
@@ -388,7 +401,7 @@ const outputPayload = (brand, payload) => (brand.review_required ? payload : { .
 
 let costEnv = {}; // prices for cost figures (set per request)
 
-const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume', 'pack', 'site_url'];
+const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume', 'pack', 'site_url', 'voice_options'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
 // ---- helpers ----

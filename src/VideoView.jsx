@@ -676,15 +676,19 @@ function ScriptEditor({ it, act, busy }) {
   const [val, setVal] = useState(p.text);
   useEffect(() => { setVal(p.text); setEdit(false); }, [it.id]);
   const vid = it.video_id;
+  const [voice, setVoice] = useState(null);
   const changed = val.trim() !== p.text.trim();
   const save = () => act('save', `/videos/${vid}/script`, { text: val });
-  const saveAndApprove = async () => { if (!changed || (await save())) await act('approve', `/videos/${vid}/approve`); };
+  const approve = () => act('approve', `/videos/${vid}/approve`, voice ? { voice_id: voice } : {});
+  const saveAndApprove = async () => { if (!changed || (await save())) await approve(); };
+  const picker = <VoicePicker videoId={vid} value={voice} onChange={setVoice} />;
   if (!edit) {
     return (
       <>
         <div className="script" dir={dirOf(p.text)}>{p.text}</div>
+        {picker}
         <div className="actions">
-          <button className="btn" disabled={!!busy} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve script</button>
+          <button className="btn" disabled={!!busy} onClick={approve}>Approve script</button>
           <button className="btn ghost" disabled={!!busy} onClick={() => setEdit(true)}>Edit the text</button>
           <span className="small">or ask for a change below</span>
         </div>
@@ -694,6 +698,7 @@ function ScriptEditor({ it, act, busy }) {
   return (
     <>
       <NikudTextarea videoId={vid} value={val} onChange={setVal} autoFocus />
+      {picker}
       <span className="tiny">Editing is free. Select a word to add niqqud (vowel points) so the voice pronounces it right. Niqqud is only used by the voice; it won't show in the video.</span>
       <div className="actions">
         <button className="btn" disabled={!!busy || !val.trim()} onClick={saveAndApprove}>{changed ? 'Save and approve' : 'Approve script'}</button>
@@ -701,6 +706,43 @@ function ScriptEditor({ it, act, busy }) {
         <button className="btn ghost" disabled={!!busy} onClick={() => { setVal(p.text); setEdit(false); }}>Cancel</button>
       </div>
     </>
+  );
+}
+
+// Choose the voice before the voiceover is recorded: the brand's options, each with a free preview sample.
+function VoicePicker({ videoId, value, onChange }) {
+  const [voices, setVoices] = useState(null);
+  const [playing, setPlaying] = useState(null);
+  const audio = useRef(null);
+  useEffect(() => {
+    api(`/videos/${videoId}/voices`).then((r) => { setVoices(r.voices); if (!value && r.picked) onChange(r.picked); }).catch(() => setVoices([]));
+    return () => audio.current?.pause();
+  }, [videoId]);
+  if (!voices || voices.length < 2) return null;
+  const play = (v) => {
+    audio.current?.pause();
+    if (playing === v.id) { setPlaying(null); return; }
+    audio.current = new Audio(v.preview);
+    audio.current.onended = () => setPlaying(null);
+    audio.current.play().catch(() => setPlaying(null));
+    setPlaying(v.id);
+  };
+  return (
+    <div className="voicepick">
+      <span className="small" style={{ fontWeight: 600 }}>Voice for the voiceover</span>
+      <div className="voicegrid">
+        {voices.map((v) => (
+          <div key={v.id} className={`voiceopt ${value === v.id ? 'on' : ''}`} onClick={() => onChange(v.id)}>
+            <button className="playbtn" disabled={!v.preview} title={v.preview ? 'Hear a sample' : 'No sample available'} onClick={(e) => { e.stopPropagation(); play(v); }}>{playing === v.id ? '■' : '▶'}</button>
+            <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <strong style={{ fontSize: 14 }}>{v.name}</strong>
+              <span className="tiny" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.labels.join(' · ') || 'Sample'}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <span className="tiny">Samples are ElevenLabs’ own preview clips (often in English). Your script is recorded in the voice you pick.</span>
+    </div>
   );
 }
 

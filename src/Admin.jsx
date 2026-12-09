@@ -95,6 +95,9 @@ export function Brands({ brands, onChange }) {
             <textarea rows={4} value={editing._tokens ?? (editing.tokens ? JSON.stringify(editing.tokens) : '')} onChange={(e) => setEditing({ ...editing, _tokens: e.target.value })} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13 }} placeholder='{"bg":"#16193E","accent":"#F57F20"}' />
           </label>
           <label className="field">ElevenLabs voice ID<input {...f('voice_id')} placeholder="Leave empty to use mock audio" /></label>
+          <label className="field">More voices customers can choose from (up to 2 more ElevenLabs voice IDs, comma separated)
+            <input key={editing.id || 'new'} defaultValue={(editing.voice_options || []).join(', ')} placeholder="Optional" onBlur={(e) => setEditing({ ...editing, voice_options: e.target.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 2) })} />
+          </label>
           <label className="field">Brand motion skill (markdown)
             <textarea rows={16} {...f('skill_md')} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13 }} placeholder="Paste the brand's SKILL.md here" />
           </label>
