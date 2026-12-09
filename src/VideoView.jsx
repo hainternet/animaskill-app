@@ -714,14 +714,14 @@ function VoicePicker({ videoId, value, onChange }) {
   const [voices, setVoices] = useState(null);
   const [playing, setPlaying] = useState(null);
   const audio = useRef(null);
+  const [loading, setLoading] = useState(null);
+  const [err, setErr] = useState('');
+  const urls = useRef({});
   useEffect(() => {
     api(`/videos/${videoId}/voices`).then((r) => { setVoices(r.voices); if (!value && r.picked) onChange(r.picked); }).catch(() => setVoices([]));
     return () => audio.current?.pause();
   }, [videoId]);
   if (!voices || voices.length < 2) return null;
-  const [loading, setLoading] = useState(null);
-  const [err, setErr] = useState('');
-  const urls = useRef({});
   // ElevenLabs' preview clip if the voice has one; otherwise we record a short sample of the script's first words.
   const play = async (v) => {
     audio.current?.pause();
@@ -748,7 +748,7 @@ function VoicePicker({ videoId, value, onChange }) {
             <button className="playbtn" disabled={loading === v.id} title="Hear a sample" onClick={(e) => { e.stopPropagation(); play(v); }}>{loading === v.id ? '…' : playing === v.id ? '■' : '▶'}</button>
             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
               <strong style={{ fontSize: 14 }}>{v.name}</strong>
-              <span className="tiny" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.labels.map((l) => l.replace(/_/g, ' ')).join(' · ') || (v.preview ? 'Sample' : 'Hear it read your script')}</span>
+              <span className="tiny" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{(v.labels || []).map((l) => String(l).replace(/_/g, ' ')).join(' · ') || (v.preview ? 'Sample' : 'Hear it read your script')}</span>
             </span>
           </div>
         ))}
