@@ -719,10 +719,22 @@ function VoicePicker({ videoId, value, onChange }) {
     return () => audio.current?.pause();
   }, [videoId]);
   if (!voices || voices.length < 2) return null;
-  const play = (v) => {
+  const [loading, setLoading] = useState(null);
+  const [err, setErr] = useState('');
+  const urls = useRef({});
+  // ElevenLabs' preview clip if the voice has one; otherwise we record a short sample of the script's first words.
+  const play = async (v) => {
     audio.current?.pause();
+    setErr('');
     if (playing === v.id) { setPlaying(null); return; }
-    audio.current = new Audio(v.preview);
+    let src = v.preview || urls.current[v.id];
+    if (!src) {
+      setLoading(v.id);
+      try { src = urls.current[v.id] = (await api(`/videos/${videoId}/voices/${v.id}/sample`, { method: 'POST', body: {} })).url; }
+      catch (e) { setErr(e.message); setLoading(null); return; }
+      setLoading(null);
+    }
+    audio.current = new Audio(src);
     audio.current.onended = () => setPlaying(null);
     audio.current.play().catch(() => setPlaying(null));
     setPlaying(v.id);
@@ -733,15 +745,16 @@ function VoicePicker({ videoId, value, onChange }) {
       <div className="voicegrid">
         {voices.map((v) => (
           <div key={v.id} className={`voiceopt ${value === v.id ? 'on' : ''}`} onClick={() => onChange(v.id)}>
-            <button className="playbtn" disabled={!v.preview} title={v.preview ? 'Hear a sample' : 'No sample available'} onClick={(e) => { e.stopPropagation(); play(v); }}>{playing === v.id ? '■' : '▶'}</button>
+            <button className="playbtn" disabled={loading === v.id} title="Hear a sample" onClick={(e) => { e.stopPropagation(); play(v); }}>{loading === v.id ? '…' : playing === v.id ? '■' : '▶'}</button>
             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
               <strong style={{ fontSize: 14 }}>{v.name}</strong>
-              <span className="tiny" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.labels.join(' · ') || 'Sample'}</span>
+              <span className="tiny" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{v.labels.map((l) => l.replace(/_/g, ' ')).join(' · ') || (v.preview ? 'Sample' : 'Hear it read your script')}</span>
             </span>
           </div>
         ))}
       </div>
-      <span className="tiny">Samples are ElevenLabs’ own preview clips (often in English). Your script is recorded in the voice you pick.</span>
+      {err && <span className="tiny" style={{ color: 'var(--red)' }}>{err}</span>}
+      <span className="tiny">Samples with a description are ElevenLabs’ own preview clips (often in English); the others read the first words of your script. Your script is recorded in the voice you pick.</span>
     </div>
   );
 }

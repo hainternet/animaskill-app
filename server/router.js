@@ -12,7 +12,7 @@ import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVo
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 import { randomProducts } from './products.js';
-import { listVoices, voiceOptions } from './voices.js';
+import { listVoices, voiceOptions, voiceSample } from './voices.js';
 import { packOf } from './spec.js';
 import { FORMATS, formatOf } from './formats.js';
 import { videoCosts } from './costs.js';
@@ -134,6 +134,13 @@ async function route(request, env) {
     const brandRow = await db.get('brands', { id: video.brand_id });
     // The voice the customer picked for this video (one of the brand's options) replaces the brand's default.
     const brand = { ...brandRow, voice_id: video.voice_id || brandRow.voice_id };
+
+    if (seg[2] === 'voices' && seg[3] && seg[4] === 'sample' && method === 'POST') {
+      if (!voiceOptions(brandRow).includes(seg[3])) throw new HttpError(400, 'That voice isn’t one of this brand’s options.');
+      const script = (await latestOutput(db, video.id, 'script'))?.payload.text || brandRow.name;
+      try { return json({ url: await voiceSample(env, db, seg[3], script) }); }
+      catch (e) { throw new HttpError(502, e.message); }
+    }
 
     if (seg[2] === 'voices' && method === 'GET') {
       return json({ voices: await listVoices(env, brandRow), picked: video.voice_id || brandRow.voice_id || null });
