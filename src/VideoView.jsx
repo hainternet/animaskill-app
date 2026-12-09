@@ -490,7 +490,9 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
     return (
       <>
         <span style={{ lineHeight: 1.5 }}>{p.notes || 'Here’s the script.'}</span>
-        <div className="script" dir={dirOf(p.text)}>{p.text}</div>
+        {interactive
+          ? <ScriptEditor it={it} act={act} busy={busy} />
+          : <div className="script" dir={dirOf(p.text)}>{p.text}</div>}
       </>
     );
   }
@@ -653,7 +655,7 @@ function RoundsMeter({ used, included, credits }) {
 function Approve({ it, busy, act, take, frameNotes }) {
   const vid = it.video_id;
   const notes = Object.values(frameNotes).filter((v) => v.trim()).length;
-  if (it.kind === 'script') return <div className="actions"><button className="btn" disabled={!!busy} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve script</button><span className="small">or type a change below</span></div>;
+  if (it.kind === 'script') return null; // the script editor has its own approve button
   if (it.kind === 'voiceover') return <div className="actions"><button className="btn" disabled={!!busy || take === null} onClick={() => act('approve', `/videos/${vid}/approve`, { take })}>{take === null ? 'Pick a take to approve' : `Approve take ${take + 1}`}</button><span className="small">or ask for changes below</span></div>;
   if (it.kind === 'frames') {
     return (
@@ -665,6 +667,98 @@ function Approve({ it, busy, act, take, frameNotes }) {
   }
   if (it.kind === 'animation') return <div className="actions"><button className="btn" disabled={!!busy} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve and render</button><span className="small">or describe a change in the motion below</span></div>;
   return null;
+}
+
+// The customer's script: read it, edit it (free), add niqqud to a word, then approve. Approval is what makes it final.
+function ScriptEditor({ it, act, busy }) {
+  const p = it.payload;
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState(p.text);
+  useEffect(() => { setVal(p.text); setEdit(false); }, [it.id]);
+  const vid = it.video_id;
+  const changed = val.trim() !== p.text.trim();
+  const save = () => act('save', `/videos/${vid}/script`, { text: val });
+  const saveAndApprove = async () => { if (!changed || (await save())) await act('approve', `/videos/${vid}/approve`); };
+  if (!edit) {
+    return (
+      <>
+        <div className="script" dir={dirOf(p.text)}>{p.text}</div>
+        <div className="actions">
+          <button className="btn" disabled={!!busy} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve script</button>
+          <button className="btn ghost" disabled={!!busy} onClick={() => setEdit(true)}>Edit the text</button>
+          <span className="small">or ask for a change below</span>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <NikudTextarea videoId={vid} value={val} onChange={setVal} autoFocus />
+      <span className="tiny">Editing is free. Select a word to add niqqud (vowel points) so the voice pronounces it right. Niqqud is only used by the voice; it won't show in the video.</span>
+      <div className="actions">
+        <button className="btn" disabled={!!busy || !val.trim()} onClick={saveAndApprove}>{changed ? 'Save and approve' : 'Approve script'}</button>
+        <button className="btn ghost" disabled={!!busy || !changed} onClick={async () => { if (await save()) setEdit(false); }}>Save, approve later</button>
+        <button className="btn ghost" disabled={!!busy} onClick={() => { setVal(p.text); setEdit(false); }}>Cancel</button>
+      </div>
+    </>
+  );
+}
+
+// A textarea with a small menu on a selected Hebrew word: niqqud readings to pick from, or remove niqqud.
+const NIKUD_RE = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
+function NikudTextarea({ videoId, value, onChange, autoFocus }) {
+  const ref = useRef(null);
+  const [menu, setMenu] = useState(null); // { x, y, start, end, word, options, loading, error }
+  const open = (e) => {
+    const ta = ref.current;
+    let { selectionStart: a, selectionEnd: b } = ta;
+    // a click without a selection on contextmenu: take the word under the caret
+    if (a === b && e.type === 'contextmenu') {
+      while (a > 0 && /[\u0590-\u05FF"'׳״]/.test(value[a - 1])) a--;
+      while (b < value.length && /[\u0590-\u05FF"'׳״]/.test(value[b])) b++;
+    }
+    const word = value.slice(a, b).trim();
+    if (!word || word.length > 40 || /\s/.test(word) || !/[\u05D0-\u05EA]/.test(word)) { if (e.type !== 'contextmenu') setMenu(null); return; }
+    if (e.type === 'contextmenu') e.preventDefault();
+    const box = ta.parentElement.getBoundingClientRect();
+    setMenu({ x: e.clientX - box.left, y: e.clientY - box.top + 14, start: a, end: b, word, options: null, loading: false });
+  };
+  const suggest = async () => {
+    setMenu((m) => ({ ...m, loading: true, error: '' }));
+    try {
+      const r = await api(`/videos/${videoId}/nikud`, { method: 'POST', body: { text: value, word: menu.word } });
+      setMenu((m) => m && ({ ...m, loading: false, options: r.options }));
+    } catch (e) { setMenu((m) => m && ({ ...m, loading: false, error: e.message })); }
+  };
+  const put = (w) => {
+    const next = value.slice(0, menu.start) + w + value.slice(menu.end);
+    onChange(next);
+    setMenu(null);
+    requestAnimationFrame(() => { const ta = ref.current; ta.focus(); ta.setSelectionRange(menu.start, menu.start + w.length); });
+  };
+  const hasNikud = menu && NIKUD_RE.test(menu.word);
+  NIKUD_RE.lastIndex = 0;
+  return (
+    <div style={{ position: 'relative' }}>
+      <textarea ref={ref} className="script" dir="auto" value={value} autoFocus={autoFocus}
+        onChange={(e) => { onChange(e.target.value); setMenu(null); }}
+        onMouseUp={open} onContextMenu={open} onKeyUp={(e) => { if (e.shiftKey) open(e); }} />
+      {menu && (
+        <div className="nikudmenu" style={{ left: Math.max(0, menu.x - 90), top: menu.y }} onMouseDown={(e) => e.preventDefault()}>
+          <div className="nikudword" dir="rtl">{menu.word}</div>
+          {!menu.options && !menu.loading && <button onClick={suggest}>Add niqqud</button>}
+          {menu.loading && <span className="tiny">Reading the sentence…</span>}
+          {menu.error && <span className="tiny" style={{ color: 'var(--red)' }}>{menu.error}</span>}
+          {menu.options?.length === 0 && <span className="tiny">No reading found.</span>}
+          {menu.options?.map((o, i) => (
+            <button key={i} onClick={() => put(o.nikud)} dir="rtl"><span className="nikudopt">{o.nikud}</span> <span className="tiny">{o.hint}</span></button>
+          ))}
+          {hasNikud && <button onClick={() => put(menu.word.replace(NIKUD_RE, ''))}>Remove niqqud</button>}
+          <button className="tiny" onClick={() => setMenu(null)}>Close</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function DraftBar({ it, busy, act }) {
@@ -686,7 +780,7 @@ function DraftBar({ it, busy, act }) {
       {p.feedback && it.kind === 'voiceover' && <span className="small">Customer asked: “{p.feedback}”</span>}
       {edit && (
         <>
-          <textarea className="script" dir="auto" value={val} onChange={(e) => setVal(e.target.value)} />
+          <NikudTextarea videoId={it.video_id} value={val} onChange={setVal} />
           <div className="actions">
             {it.kind === 'script'
               ? <button className="btn sm" disabled={!!busy} onClick={() => act('publish', `/items/${it.id}/publish`, { payload: { text: val } })}>Publish edited script</button>

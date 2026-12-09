@@ -17,6 +17,10 @@ export const exampleSpec = (pack = PACKS.orens) => pack.example;
 const num = (v, d) => (Number.isFinite(+v) ? +v : d);
 
 // Make Claude's output safe to render: known element types only, sane numbers, scenes back to back.
+// No niqqud on screen (it's only there for the voice): strip it from every string in an element.
+const NIKUD = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
+const bare = (v) => (typeof v === 'string' ? v.replace(NIKUD, '') : Array.isArray(v) ? v.map(bare) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'src' ? x : bare(x)])) : v);
+
 export function cleanSpec(raw, pack = PACKS.orens) {
   const TYPES = new Set(pack.types);
   const trans = new Set(pack.transitions.map((t) => t.id));
@@ -27,7 +31,7 @@ export function cleanSpec(raw, pack = PACKS.orens) {
     end: num(s.end, 0),
     transitionIn: trans.has(s.transitionIn) ? s.transitionIn : 'blur',
     ...(looks ? { look: looks.includes(s.look) ? s.look : looks[0] } : {}),
-    elements: (s.elements || []).filter((e) => TYPES.has(e.type)).slice(0, 14),
+    elements: (s.elements || []).filter((e) => TYPES.has(e.type)).slice(0, 14).map(bare),
   }));
   scenes.sort((a, b) => a.start - b.start);
   scenes.forEach((s, i) => {
@@ -35,7 +39,7 @@ export function cleanSpec(raw, pack = PACKS.orens) {
     if (s.end <= s.start + 0.5) s.end = s.start + 0.5;
   });
   if (scenes[0]) scenes[0].transitionIn = 'blur';
-  const overlays = (raw.overlays || []).filter((e) => TYPES.has(e.type)).slice(0, 6);
+  const overlays = (raw.overlays || []).filter((e) => TYPES.has(e.type)).slice(0, 6).map(bare);
   return { scenes, overlays };
 }
 

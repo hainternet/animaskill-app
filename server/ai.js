@@ -93,6 +93,24 @@ export function voiceText(text) {
   return text.split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
 }
 
+// Niqqud is for the voice (ElevenLabs reads it), never for the screen.
+export const stripNikud = (s) => (typeof s === 'string' ? s.replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, '') : s);
+
+// Niqqud for one selected word, read in its sentence: up to three readings, most likely first.
+export async function addNikud(env, { text, word }) {
+  if (!env.ANTHROPIC_API_KEY) throw new ServiceError('Claude', 0, 'Adding niqqud needs the Claude API key.');
+  const system = `You add Hebrew niqqud (vowel points) to a single word so a text-to-speech voice pronounces it right.
+Read the word in its sentence to pick the meaning. Return up to three readings, the most likely first, each fully
+vocalised (the word only, same letters, no extra characters), with a 1-4 word Hebrew hint of the meaning or
+pronunciation. Reply with JSON only: {"options": [{"nikud": "...", "hint": "..."}]}`;
+  const { result, usage } = await claudeJson(env, system, `Sentence:\n${text}\n\nWord: ${word}`);
+  const bare = stripNikud(word);
+  const options = (result.options || [])
+    .filter((o) => o && typeof o.nikud === 'string' && stripNikud(o.nikud).replace(/\s/g, '') === bare.replace(/\s/g, ''))
+    .slice(0, 3);
+  return { options, usage };
+}
+
 // ---------- Voiceover change requests ----------
 // Turns the customer's note into a revised narration and voice settings for ElevenLabs.
 const clampNum = (v, lo, hi) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : undefined);

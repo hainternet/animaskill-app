@@ -8,7 +8,7 @@
 
 import { makeDb, mockFile } from './db.js';
 import { currentUser } from './auth.js';
-import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVoice } from './ai.js';
+import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVoice, addNikud, stripNikud } from './ai.js';
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
 import { randomProducts } from './products.js';
@@ -191,7 +191,7 @@ async function route(request, env) {
         nextPayload = { text: spoken, takes: await voiceTakes(env, db, brand, video.id, spoken) };
       }
       if (next === 'frames') {
-        const script = (await approvedOutput(db, video.id, 'script')).payload.text;
+        const script = stripNikud((await approvedOutput(db, video.id, 'script')).payload.text);
         const take = payload.takes[payload.picked];
         const voiceEnd = take.duration || take.words.at(-1)?.end || 0;
         // Brands that sell products (their pack has product elements) get a few random products from their site;
@@ -207,6 +207,30 @@ async function route(request, env) {
       if (stage === 'animation') await kickRender(env, db, video.id, payload.spec);
       if (nextPayload) await db.insert('items', { video_id: video.id, kind: KIND_FOR[next], stage: next, status: outputStatus(brand), payload: outputPayload(brand, nextPayload) });
       return json(await videoDetail(db, video.id, isAdmin));
+    }
+
+    // The customer edits the script text themselves. Free (not a change round); approving it is what makes it final.
+    if (seg[2] === 'script' && method === 'POST') {
+      if (video.stage !== 'script') throw new HttpError(409, 'The script is already approved.');
+      const out = await latestOutput(db, video.id, 'script');
+      if (!out || out.status !== 'published') throw new HttpError(409, 'Your designer is still reviewing this step.');
+      const text = cleanScript(String(body.text || ''));
+      if (!text) throw new HttpError(400, 'The script is empty.');
+      if (text === out.payload.text) return json(await videoDetail(db, video.id, isAdmin));
+      await db.update('items', { id: out.id }, { status: 'superseded' });
+      await db.insert('items', {
+        video_id: video.id, kind: 'script', stage: 'script', status: 'published', author: isAdmin ? 'admin' : 'customer',
+        payload: { ...out.payload, text, voice: voiceText(text), notes: 'Your edited script. Approve it when it’s ready.', edited: true, usage: null, published_at: new Date().toISOString() },
+      });
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+
+    // Niqqud suggestions for a selected word (for the voice's pronunciation).
+    if (seg[2] === 'nikud' && method === 'POST') {
+      const word = String(body.word || '').trim();
+      if (!word || word.length > 40 || !/[\u05D0-\u05EA]/.test(word)) throw new HttpError(400, 'Select a Hebrew word.');
+      if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Adding niqqud needs the Claude API key in .dev.vars.');
+      return json(await addNikud(env, { text: String(body.text || '').slice(0, 2000), word }));
     }
 
     if (seg[2] === 'changes' && method === 'POST') {
