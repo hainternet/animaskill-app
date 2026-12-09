@@ -754,7 +754,7 @@ function VoicePicker({ videoId, value, onChange }) {
         ))}
       </div>
       {err && <span className="tiny" style={{ color: 'var(--red)' }}>{err}</span>}
-      <span className="tiny">Samples with a description are ElevenLabs’ own preview clips (often in English); the others read the first words of your script. Your script is recorded in the voice you pick.</span>
+      <span className="tiny">Press ▶ to hear each voice. Your script is recorded in the voice you pick.</span>
     </div>
   );
 }
