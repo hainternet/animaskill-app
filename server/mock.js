@@ -42,7 +42,7 @@ export function seedMock(memory, env) {
       { name: 'נעלי Excursion TR18 Wide סאקוני Saucony', price: 389, src: 'demo/paz/saucony.webp', cutout: true },
     ],
     skill_md: SKILLS['pazsport-brand-motion'] || '',
-    voice_id: null,
+    voice_id: env.PAZ_VOICE_ID || null,
     plan_videos: 4,
     included_rounds: 2,
     credits: 1,
