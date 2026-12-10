@@ -89,26 +89,40 @@ export function cleanScript(text) {
 
 // Fallback narration when there's no separate voice text: the lines joined into one paragraph.
 // No periods are added, because many lines continue the same sentence.
-export function voiceText(text) {
-  return text.split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+// The narration: the script's lines joined into one paragraph, with the customer's chosen readings for numbers
+// ("30%" -> "שְׁלוֹשִׁים אָחוּז"). The script itself keeps "30%", so the screen still shows the number.
+export function voiceText(text, say = []) {
+  let out = text.split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+  for (const { text: t, say: s } of say || []) if (t && s) out = out.split(t).join(s);
+  return out;
 }
+
 
 // Niqqud is for the voice (ElevenLabs reads it), never for the screen.
 export const stripNikud = (s) => (typeof s === 'string' ? s.replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g, '') : s);
 
 // Niqqud for one selected word, read in its sentence: up to three readings, most likely first.
+// A number ("30%", "₪199", "3") gets spelled-out readings instead, in words with niqqud.
 export async function addNikud(env, { text, word }) {
   if (!env.ANTHROPIC_API_KEY) throw new ServiceError('Claude', 0, 'Adding niqqud needs the Claude API key.');
-  const system = `You add Hebrew niqqud (vowel points) to a single word so a text-to-speech voice pronounces it right.
+  const isNumber = /\d/.test(word);
+  const system = isNumber
+    ? `A Hebrew text-to-speech voice will read a number from a script. Spell it out in Hebrew words, fully vocalised
+with niqqud, the way a native speaker would say it in this sentence. Give up to three readings, the most natural first,
+covering real alternatives (for "30%": "שְׁלוֹשִׁים אָחוּז" and "שְׁלוֹשִׁים אֲחוּזִים"; for prices, with or without "שְׁקָלִים";
+masculine/feminine where the noun decides). Each with a 1-4 word Hebrew hint. Reply with JSON only:
+{"options": [{"nikud": "...", "hint": "..."}]}`
+    : `You add Hebrew niqqud (vowel points) to a single word so a text-to-speech voice pronounces it right.
 Read the word in its sentence to pick the meaning. Return up to three readings, the most likely first, each fully
 vocalised (the word only, same letters, no extra characters), with a 1-4 word Hebrew hint of the meaning or
 pronunciation. Reply with JSON only: {"options": [{"nikud": "...", "hint": "..."}]}`;
-  const { result, usage } = await claudeJson(env, system, `Sentence:\n${text}\n\nWord: ${word}`);
+  const { result, usage } = await claudeJson(env, system, `Sentence:\n${text}\n\n${isNumber ? 'Number' : 'Word'}: ${word}`);
   const bare = stripNikud(word);
   const options = (result.options || [])
-    .filter((o) => o && typeof o.nikud === 'string' && stripNikud(o.nikud).replace(/\s/g, '') === bare.replace(/\s/g, ''))
+    .filter((o) => o && typeof o.nikud === 'string' && o.nikud.trim())
+    .filter((o) => isNumber ? /[\u05D0-\u05EA]/.test(o.nikud) && !/\d/.test(o.nikud) : stripNikud(o.nikud).replace(/\s/g, '') === bare.replace(/\s/g, ''))
     .slice(0, 3);
-  return { options, usage };
+  return { options, usage, kind: isNumber ? 'say' : 'nikud' };
 }
 
 // ---------- Voiceover change requests ----------

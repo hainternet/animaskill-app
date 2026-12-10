@@ -222,7 +222,7 @@ async function route(request, env) {
       const next = NEXT[stage];
       let nextPayload = null;
       if (next === 'voiceover') {
-        const spoken = payload.voice || voiceText(payload.text);
+        const spoken = payload.say?.length ? voiceText(payload.text, payload.say) : payload.voice || voiceText(payload.text);
         nextPayload = { text: spoken, takes: await voiceTakes(env, db, brand, video.id, spoken) };
       }
       if (next === 'frames') {
@@ -255,11 +255,15 @@ async function route(request, env) {
       if (!out || out.status !== 'published') throw new HttpError(409, 'Your designer is still reviewing this step.');
       const text = cleanScript(String(body.text || ''));
       if (!text) throw new HttpError(400, 'The script is empty.');
-      if (text === out.payload.text) return json(await videoDetail(db, video.id, isAdmin));
+      // How the voice reads numbers ("30%" -> "שְׁלוֹשִׁים אָחוּז"): kept only for numbers still in the text.
+      const say = (Array.isArray(body.say) ? body.say : out.payload.say || [])
+        .filter((x) => x && typeof x.text === 'string' && typeof x.say === 'string' && x.say.trim() && text.includes(x.text))
+        .map((x) => ({ text: x.text, say: x.say.trim() }));
+      if (text === out.payload.text && JSON.stringify(say) === JSON.stringify(out.payload.say || [])) return json(await videoDetail(db, video.id, isAdmin));
       await db.update('items', { id: out.id }, { status: 'superseded' });
       await db.insert('items', {
         video_id: video.id, kind: 'script', stage: 'script', status: 'published', author: isAdmin ? 'admin' : 'customer',
-        payload: { ...out.payload, text, voice: voiceText(text), notes: 'Your edited script. Approve it when it’s ready.', edited: true, usage: null, published_at: new Date().toISOString() },
+        payload: { ...out.payload, text, say, voice: voiceText(text, say), notes: 'Your edited script. Approve it when it’s ready.', edited: true, usage: null, published_at: new Date().toISOString() },
       });
       return json(await videoDetail(db, video.id, isAdmin));
     }
@@ -267,7 +271,7 @@ async function route(request, env) {
     // Niqqud suggestions for a selected word (for the voice's pronunciation).
     if (seg[2] === 'nikud' && method === 'POST') {
       const word = String(body.word || '').trim();
-      if (!word || word.length > 40 || !/[\u05D0-\u05EA]/.test(word)) throw new HttpError(400, 'Select a Hebrew word.');
+      if (!word || word.length > 40 || !/[\u05D0-\u05EA\d]/.test(word)) throw new HttpError(400, 'Select a Hebrew word or a number.');
       if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'Adding niqqud needs the Claude API key in .dev.vars.');
       return json(await addNikud(env, { text: String(body.text || '').slice(0, 2000), word }));
     }
@@ -348,7 +352,7 @@ async function route(request, env) {
       if (item.kind === 'script' && body.payload?.text !== undefined) {
         // The admin edited the script: the narration follows the edited lines.
         payload.text = cleanScript(payload.text);
-        payload.voice = voiceText(payload.text);
+        payload.voice = voiceText(payload.text, payload.say);
       }
       await db.update('items', { id: item.id }, { status: 'published', payload });
       return json(await videoDetail(db, video.id, true));

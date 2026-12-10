@@ -136,3 +136,12 @@ th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .seg button.on { background: var(--blue); color: #fff; }
 .seg button:disabled:not(.on) { color: #aaa; cursor: default; }
 .seg button.on:disabled { cursor: default; }
+
+.numreads { display: flex; flex-direction: column; gap: 8px; }
+.numchip { display: flex; gap: 8px; align-items: baseline; border: 1.5px dashed var(--amber-line); background: #fff; border-radius: 10px; padding: 6px 10px; cursor: pointer; font-size: 14px; }
+.numchip.set { border-style: solid; border-color: var(--line2); }
+.numchip span:last-child { color: var(--muted); font-size: 13px; }
+.numchip.set span:last-child { color: var(--ink); font-size: 15px; }
+.numopts { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line2); border-radius: 12px; padding: 6px; background: #fff; max-width: 360px; }
+.numopts button { all: unset; cursor: pointer; padding: 7px 10px; border-radius: 8px; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+.numopts button:hover { background: var(--bg); }

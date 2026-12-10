@@ -536,7 +536,6 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
           </span>
           <MusicChoice p={p} brand={brand} canPick={canPickMusic} busy={busy}
             onPick={(body) => act('music', `/videos/${it.video_id}/music`, body)} />
-          <ProductPicks it={it} interactive={canPickMusic} act={act} busy={busy} />
           {children}
         </div>
       </div>
@@ -564,7 +563,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
         {interactive && noted.map(([sid, n]) => (
           <div className="note" key={sid}><strong>Your note on frame {sceneLabel(sid)}:</strong> {n}</div>
         ))}
-        <ProductPicks it={it} interactive={interactive} act={act} busy={busy} />
+        {interactive && <ProductPicks it={it} interactive={interactive} act={act} busy={busy} />}
       </>
     );
   }
@@ -712,18 +711,27 @@ function ScriptEditor({ it, act, busy }) {
   const p = it.payload;
   const [edit, setEdit] = useState(false);
   const [val, setVal] = useState(p.text);
-  useEffect(() => { setVal(p.text); setEdit(false); }, [it.id]);
+  const [say, setSay] = useState(p.say || []);
+  useEffect(() => { setVal(p.text); setSay(p.say || []); setEdit(false); }, [it.id]);
   const vid = it.video_id;
   const [voice, setVoice] = useState(null);
-  const changed = val.trim() !== p.text.trim();
-  const save = () => act('save', `/videos/${vid}/script`, { text: val });
+  const sameSay = JSON.stringify(say.filter((x) => val.includes(x.text))) === JSON.stringify(p.say || []);
+  const changed = val.trim() !== p.text.trim() || !sameSay;
+  const save = (s = say) => act('save', `/videos/${vid}/script`, { text: val, say: s });
   const approve = () => act('approve', `/videos/${vid}/approve`, voice ? { voice_id: voice } : {});
   const saveAndApprove = async () => { if (!changed || (await save())) await approve(); };
+  const setReading = (text, reading) => {
+    const next = [...say.filter((x) => x.text !== text), ...(reading ? [{ text, say: reading }] : [])];
+    setSay(next);
+    if (!edit) save(next); // outside the editor a reading is saved right away
+  };
   const picker = <VoicePicker videoId={vid} value={voice} onChange={setVoice} />;
+  const numbers = <NumberReadings videoId={vid} text={edit ? val : p.text} say={say} onSet={setReading} disabled={!!busy} />;
   if (!edit) {
     return (
       <>
         <div className="script" dir={dirOf(p.text)}>{p.text}</div>
+        {numbers}
         {picker}
         <div className="actions">
           <button className="btn" disabled={!!busy} onClick={approve}>Approve script</button>
@@ -735,15 +743,59 @@ function ScriptEditor({ it, act, busy }) {
   }
   return (
     <>
-      <NikudTextarea videoId={vid} value={val} onChange={setVal} autoFocus />
+      <NikudTextarea videoId={vid} value={val} onChange={setVal} onReading={setReading} autoFocus />
+      {numbers}
       {picker}
       <span className="tiny">Editing is free. Select a word to add niqqud (vowel points) so the voice pronounces it right. Niqqud is only used by the voice; it won't show in the video.</span>
       <div className="actions">
         <button className="btn" disabled={!!busy || !val.trim()} onClick={saveAndApprove}>{changed ? 'Save and approve' : 'Approve script'}</button>
         <button className="btn ghost" disabled={!!busy || !changed} onClick={async () => { if (await save()) setEdit(false); }}>Save, approve later</button>
-        <button className="btn ghost" disabled={!!busy} onClick={() => { setVal(p.text); setEdit(false); }}>Cancel</button>
+        <button className="btn ghost" disabled={!!busy} onClick={() => { setVal(p.text); setSay(p.say || []); setEdit(false); }}>Cancel</button>
       </div>
     </>
+  );
+}
+
+// Numbers can be read more than one way ("30%": "שלושים אחוז" or "שלושים אחוזים"). Each number in the script gets a
+// chip: pick how the voice says it. The script (and the screen) keep the number as written.
+const NUMBER_RE = /[₪$]?\d[\d,.]*\s?(?:%|₪)?/g;
+function NumberReadings({ videoId, text, say, onSet, disabled }) {
+  const tokens = [...new Set((text.match(NUMBER_RE) || []).map((x) => x.trim()).filter(Boolean))];
+  const [open, setOpen] = useState(null); // { token, options, loading, error }
+  if (!tokens.length) return null;
+  const choose = async (token) => {
+    if (open?.token === token) { setOpen(null); return; }
+    setOpen({ token, loading: true });
+    try {
+      const r = await api(`/videos/${videoId}/nikud`, { method: 'POST', body: { text, word: token } });
+      setOpen({ token, options: r.options });
+    } catch (e) { setOpen({ token, error: e.message }); }
+  };
+  return (
+    <div className="numreads">
+      <span className="small" style={{ fontWeight: 600 }}>How the voice reads the numbers</span>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {tokens.map((t) => {
+          const r = say.find((x) => x.text === t);
+          return (
+            <button key={t} className={`numchip ${r ? 'set' : ''}`} disabled={disabled} onClick={() => choose(t)}>
+              <span dir="ltr" style={{ fontWeight: 700 }}>{t}</span>
+              <span dir="rtl">{r ? r.say : 'choose a reading'}</span>
+            </button>
+          );
+        })}
+      </div>
+      {open && (
+        <div className="numopts">
+          {open.loading && <span className="tiny">Reading the sentence…</span>}
+          {open.error && <span className="tiny" style={{ color: 'var(--red)' }}>{open.error}</span>}
+          {open.options?.map((o, i) => (
+            <button key={i} onClick={() => { onSet(open.token, o.nikud); setOpen(null); }} dir="rtl"><span className="nikudopt">{o.nikud}</span> <span className="tiny">{o.hint}</span></button>
+          ))}
+          {say.some((x) => x.text === open.token) && <button onClick={() => { onSet(open.token, null); setOpen(null); }}>Let the voice decide</button>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -799,7 +851,7 @@ function VoicePicker({ videoId, value, onChange }) {
 
 // A textarea with a small menu on a selected Hebrew word: niqqud readings to pick from, or remove niqqud.
 const NIKUD_RE = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
-function NikudTextarea({ videoId, value, onChange, autoFocus }) {
+function NikudTextarea({ videoId, value, onChange, onReading, autoFocus }) {
   const ref = useRef(null);
   const [menu, setMenu] = useState(null); // { x, y, start, end, word, options, loading, error }
   const open = (e) => {
@@ -807,11 +859,11 @@ function NikudTextarea({ videoId, value, onChange, autoFocus }) {
     let { selectionStart: a, selectionEnd: b } = ta;
     // a click without a selection on contextmenu: take the word under the caret
     if (a === b && e.type === 'contextmenu') {
-      while (a > 0 && /[\u0590-\u05FF"'׳״]/.test(value[a - 1])) a--;
-      while (b < value.length && /[\u0590-\u05FF"'׳״]/.test(value[b])) b++;
+      while (a > 0 && /[\u0590-\u05FF"'׳״\d%₪.,]/.test(value[a - 1])) a--;
+      while (b < value.length && /[\u0590-\u05FF"'׳״\d%₪.,]/.test(value[b])) b++;
     }
     const word = value.slice(a, b).trim();
-    if (!word || word.length > 40 || /\s/.test(word) || !/[\u05D0-\u05EA]/.test(word)) { if (e.type !== 'contextmenu') setMenu(null); return; }
+    if (!word || word.length > 40 || /\s/.test(word) || !/[\u05D0-\u05EA\d]/.test(word)) { if (e.type !== 'contextmenu') setMenu(null); return; }
     if (e.type === 'contextmenu') e.preventDefault();
     const box = ta.parentElement.getBoundingClientRect();
     setMenu({ x: e.clientX - box.left, y: e.clientY - box.top + 14, start: a, end: b, word, options: null, loading: false });
@@ -823,7 +875,9 @@ function NikudTextarea({ videoId, value, onChange, autoFocus }) {
       setMenu((m) => m && ({ ...m, loading: false, options: r.options }));
     } catch (e) { setMenu((m) => m && ({ ...m, loading: false, error: e.message })); }
   };
+  const isNumber = menu && /\d/.test(menu.word);
   const put = (w) => {
+    if (isNumber && onReading) { onReading(menu.word, w); setMenu(null); return; } // numbers: a reading, the text stays
     const next = value.slice(0, menu.start) + w + value.slice(menu.end);
     onChange(next);
     setMenu(null);
@@ -839,7 +893,7 @@ function NikudTextarea({ videoId, value, onChange, autoFocus }) {
       {menu && (
         <div className="nikudmenu" style={{ left: Math.max(0, menu.x - 90), top: menu.y }} onMouseDown={(e) => e.preventDefault()}>
           <div className="nikudword" dir="rtl">{menu.word}</div>
-          {!menu.options && !menu.loading && <button onClick={suggest}>Add niqqud</button>}
+          {!menu.options && !menu.loading && <button onClick={suggest}>{isNumber ? 'How should the voice read it?' : 'Add niqqud'}</button>}
           {menu.loading && <span className="tiny">Reading the sentence…</span>}
           {menu.error && <span className="tiny" style={{ color: 'var(--red)' }}>{menu.error}</span>}
           {menu.options?.length === 0 && <span className="tiny">No reading found.</span>}
