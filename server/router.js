@@ -259,11 +259,23 @@ async function route(request, env) {
       if (cur?.status === 'approved') throw new HttpError(409, 'This step is already approved.');
       const before = await approvedOutput(db, video.id, prev);
       if (!before) throw new HttpError(409, 'The earlier step isn’t there anymore.');
+      // Back to the script means the voiceover will be recorded again (ElevenLabs costs), so it uses a change round of
+      // the voiceover step, or a credit once the included rounds are used. Admins go back for free.
+      let charge = null;
+      if (prev === 'script' && !isAdmin) {
+        const used = video.rounds?.voiceover || 0;
+        const extra = used >= brand.included_rounds;
+        if (extra && brand.credits <= 0) throw new HttpError(402, `The ${brand.included_rounds} included rounds for the voiceover are used, and there are no credits left.`, 'no_credits');
+        charge = { round: used + 1, extra };
+        await db.update('videos', { id: video.id }, { rounds: { ...video.rounds, voiceover: used + 1 } });
+        if (extra) await db.update('brands', { id: brand.id }, { credits: brand.credits - 1 });
+      }
       for (const it of await db.select('items', { video_id: video.id, kind: KIND_FOR[stage] })) {
         if (it.status !== 'superseded') await db.update('items', { id: it.id }, { status: 'superseded' });
       }
       await db.update('items', { id: before.id }, { status: 'superseded' });
       const LABEL = { script: 'the script', voiceover: 'the voiceover', frames: 'the frames' };
+      if (charge) await db.insert('items', { video_id: video.id, kind: 'message', stage: 'voiceover', author: 'customer', status: 'published', payload: { text: 'Back to the script to edit it (the voiceover will be recorded again).', round: charge.round, extra: charge.extra } });
       await db.insert('items', { video_id: video.id, kind: 'system', stage: prev, author: 'system', payload: { text: `Back to ${LABEL[prev]}.` } });
       const { picked, ...rest } = before.payload;
       await db.insert('items', {

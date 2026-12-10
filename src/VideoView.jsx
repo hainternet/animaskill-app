@@ -435,16 +435,21 @@ function RenderStatus({ render, isAdmin, busy, onRetry }) {
 
 // Back one step, e.g. to fix the script after approving it. Says what will be set aside before doing it.
 const BACK = {
-  voiceover: { to: 'the script', lose: 'These voiceover takes will be set aside. New takes are recorded when you approve the script again (that uses ElevenLabs characters).' },
+  voiceover: { to: 'the script', lose: 'These voiceover takes will be set aside and the voiceover is recorded again after you approve the script, so this uses one change round of the voiceover step.' },
   frames: { to: 'the voiceover', lose: 'This storyboard will be set aside and designed again after you approve the voiceover.' },
   animation: { to: 'the frames', lose: 'The animation and any music you picked will be set aside; it is made again from the frames.' },
 };
-function BackLink({ it, busy, act }) {
+function BackLink({ it, busy, act, rounds, isAdmin }) {
   const b = BACK[it.kind];
   if (!b) return null;
+  // Going back to the script costs a voiceover round (or a credit once they're used): say which before confirming.
+  const cost = it.kind === 'voiceover' && !isAdmin && rounds
+    ? (rounds.used < rounds.included ? `\n\nThis will be change round ${rounds.used + 1} of ${rounds.included}.` : rounds.credits > 0 ? `\n\nThe included rounds are used, so this costs 1 credit (${rounds.credits} left).` : null)
+    : '';
+  if (cost === null) return <span className="tiny">Going back to the script needs a change round: the included rounds and credits are used up.</span>;
   return (
     <button className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={!!busy}
-      onClick={() => { if (window.confirm(`Go back to ${b.to}?\n\n${b.lose}`)) act('back', `/videos/${it.video_id}/back`); }}>
+      onClick={() => { if (window.confirm(`Go back to ${b.to}?\n\n${b.lose}${cost}`)) act('back', `/videos/${it.video_id}/back`); }}>
       ← Back to {b.to}
     </button>
   );
@@ -496,7 +501,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
             {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
             {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
             {canAct && !isAdmin && <RoundsMeter {...rounds} />}
-            {canAct && it.status !== 'approved' && <BackLink it={it} busy={busy} act={act} />}
+            {canAct && it.status !== 'approved' && <BackLink it={it} busy={busy} act={act} rounds={rounds} isAdmin={isAdmin} />}
           </>
         );
         const props = { it, interactive: canAct, take, setTake, frameNotes, setOpenFrame, brand, act, busy, canPickMusic: (canAct || isAdmin) && it.status !== 'approved' && isLatest };
