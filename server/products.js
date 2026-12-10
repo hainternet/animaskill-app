@@ -48,7 +48,8 @@ export function looksLikeProduct(u, host) {
     const segs = url.pathname.split('/').filter(Boolean);
     if (segs.length !== 1) return false;
     const last = segs[0].split('-').at(-1);
-    return /^[a-z]{0,3}\d{4,}$/i.test(last) && segs[0].includes('-');
+    // the product code: letters and digits with at least 4 digits in a row (s100993, jr0891, m9160c, 3wg10243228)
+    return /^[a-z0-9]{4,16}$/i.test(last) && /\d{4,}/.test(last) && segs[0].includes('-');
   } catch { return false; }
 }
 
@@ -75,9 +76,9 @@ export function parseProduct(html, url) {
   const price = sale && regular && sale < regular ? sale : regular;
   const oldPrice = sale && regular && sale < regular ? regular : null;
   const images = [];
-  const add = (src) => { try { const u = new URL(decode(src), url).href; if (!images.includes(u)) images.push(u); } catch { /* skip */ } };
-  // the site's own gallery uploads first (they are often already cut out), then og:image and JSON-LD
-  for (const m of html.matchAll(/["'(]([^"'()\s]*\/Media\/Uploads\/[^"'()\s]+\.(?:webp|png))/gi)) add(m[1]);
+  const add = (src) => { try { const u = new URL(decode(src).replace(/^(https?:\/\/[^/]+)\/(\.\.\/)+/, '$1/'), url).href; if (!images.includes(u)) images.push(u); } catch { /* skip */ } };
+  // The product's own photos: og:image and the JSON-LD image(s). (Other /Media/Uploads files on the page are menu
+  // pictures and logos, not this product.)
   [meta(html, 'og:image'), ...[].concat(ld?.image || [])].filter(Boolean).forEach((s) => add(typeof s === 'string' ? s : s.url));
   return { url, name: name || null, price, oldPrice, images: images.slice(0, 6) };
 }

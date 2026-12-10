@@ -30,7 +30,8 @@ ${coreElementDocs} The logo file is small: width 120-200, never larger. Add "url
 - product: { "type": "product", "at", "y", "src", "width" (default 760), "from": "right" | "left" | "below", "disc" (a light
   grey disc behind, for store scenes), "glow" (a red glow behind, for arena scenes), "tilt" (resting angle, default -6),
   "flip" (mirror it so the toe points the other way) } the product hero: flies in on a diagonal, lands, then floats.
-  "src" must be one of the product images listed in the brief. Never invent one.
+  "src" must be one of the product images listed in the brief. Never invent one. White photo backgrounds are removed
+  automatically; "keepBackground": true shows the photo as it is (only if the customer asks for the original photo).
 - card: { "type": "card", "at", "y", "src", "name", "price", "oldPrice", "width" (default 420), "cta" (default "הוסף לעגלה") }
   the shop's product card, drops in. Build grids from several cards (stagger "at" by about 0.15 s).
 - site: { "type": "site", "at", "y", "width" (default 640), "url" (default "pazsport.co.il"), "src", "name" } a browser

@@ -4,6 +4,13 @@ import React from 'react';
 import { Img, useVideoConfig } from 'remotion';
 import { prog, land, gravity, move, clamp01, lerp, asset } from '../../motion.js';
 import { Sweep } from '../../core.jsx';
+import { useCutout } from '../../cutout.js';
+
+// A product photo with its white background removed (unless the element says keepBackground).
+function Photo({ el, style }) {
+  const url = useCutout(asset(el.src), !el.keepBackground);
+  return url ? <Img src={url} style={style} /> : null;
+}
 
 const isLatin = (s) => !/[֐-׿]/.test(s || '');
 const shadow = '0 24px 60px rgba(0,0,0,0.18)';
@@ -82,7 +89,7 @@ export function Product({ el, t, brand }) {
   return (
     <div style={{ width: w, height: w * 0.72, position: 'relative' }}>
       <div style={{ position: 'absolute', left: '50%', bottom: w * 0.02, width: w * 0.7, height: w * 0.08, borderRadius: '50%', background: 'rgba(0,0,0,0.35)', filter: 'blur(18px)', transform: `translateX(-50%) scaleX(${lerp(0.4, 1, p)})`, opacity: p * (brand.look === 'arena' ? 0.8 : 0.5) }} />
-      <Img src={asset(el.src)} style={{
+      <Photo el={el} style={{
         position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain',
         transform: `translate(${dx * speed}px, ${dy * speed + floatY}px) rotate(${lerp(tilt - 14 * Math.sign(dx || 1), tilt, p) + settle + turn}deg) scaleX(${el.flip ? -1 : 1})`,
         filter: speed > 0.02 ? `blur(${speed * 16}px)` : undefined, opacity: clamp01(p * 4),
@@ -112,7 +119,7 @@ function CardBody({ el, brand, w, press = 1 }) {
   return (
     <div dir="rtl" style={{ width: w, background: '#FFFFFF', borderRadius: 16, padding: w * 0.05, boxSizing: 'border-box', boxShadow: shadow, fontFamily: brand.font }}>
       <div style={{ background: brand.light, borderRadius: 10, height: w * 0.62, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        {el.src && <Img src={asset(el.src)} style={{ width: '88%', height: '88%', objectFit: 'contain' }} />}
+        {el.src && <Photo el={el} style={{ width: '88%', height: '88%', objectFit: 'contain' }} />}
       </div>
       <div style={{ fontWeight: 700, fontSize: w * 0.058, color: '#000', marginTop: w * 0.05, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{el.name}</div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: w * 0.035 }}>

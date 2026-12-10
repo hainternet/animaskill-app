@@ -61,7 +61,7 @@ async function route(request, env) {
     // Players fetch audio in ranges so they can seek; without 206 replies the preview can't play the voice.
     const size = a.bytes.length;
     const m = /bytes=(\d*)-(\d*)/.exec(request.headers.get('range') || '');
-    const base = { 'content-type': a.contentType, 'accept-ranges': 'bytes' };
+    const base = { 'content-type': a.contentType, 'accept-ranges': 'bytes', 'access-control-allow-origin': '*' };
     if (!m) return new Response(a.bytes, { headers: { ...base, 'content-length': String(size) } });
     let start = m[1] ? +m[1] : size - +m[2];
     let end = m[1] && m[2] ? +m[2] : size - 1;
