@@ -433,6 +433,23 @@ function RenderStatus({ render, isAdmin, busy, onRetry }) {
   );
 }
 
+// Back one step, e.g. to fix the script after approving it. Says what will be set aside before doing it.
+const BACK = {
+  voiceover: { to: 'the script', lose: 'These voiceover takes will be set aside. New takes are recorded when you approve the script again (that uses ElevenLabs characters).' },
+  frames: { to: 'the voiceover', lose: 'This storyboard will be set aside and designed again after you approve the voiceover.' },
+  animation: { to: 'the frames', lose: 'The animation and any music you picked will be set aside; it is made again from the frames.' },
+};
+function BackLink({ it, busy, act }) {
+  const b = BACK[it.kind];
+  if (!b) return null;
+  return (
+    <button className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={!!busy}
+      onClick={() => { if (window.confirm(`Go back to ${b.to}?\n\n${b.lose}`)) act('back', `/videos/${it.video_id}/back`); }}>
+      ← Back to {b.to}
+    </button>
+  );
+}
+
 function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNotes, setOpenFrame, rounds, brand, video }) {
   const [showOld, setShowOld] = useState(false);
   const p = it.payload;
@@ -479,6 +496,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
             {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
             {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
             {canAct && !isAdmin && <RoundsMeter {...rounds} />}
+            {canAct && it.status !== 'approved' && <BackLink it={it} busy={busy} act={act} />}
           </>
         );
         const props = { it, interactive: canAct, take, setTake, frameNotes, setOpenFrame, brand, act, busy, canPickMusic: (canAct || isAdmin) && it.status !== 'approved' && isLatest };
@@ -495,7 +513,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
   if (it.kind === 'script') {
     return (
       <>
-        <span style={{ lineHeight: 1.5 }}>{p.notes || 'Here’s the script.'}</span>
+        <span style={{ lineHeight: 1.5 }}>{p.reopened ? 'Back to the script: edit it, then approve it again.' : p.notes || 'Here’s the script.'}</span>
         {interactive
           ? <ScriptEditor it={it} act={act} busy={busy} />
           : <div className="script" dir={dirOf(p.text)}>{p.text}</div>}

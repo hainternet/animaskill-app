@@ -248,6 +248,32 @@ async function route(request, env) {
       return json(await videoDetail(db, video.id, isAdmin));
     }
 
+    // Go back one step (e.g. to fix the script after approving it). The current step's work is set aside, and the
+    // previous step comes back as a fresh copy at the end of the thread, ready to edit and approve again. Free.
+    if (seg[2] === 'back' && method === 'POST') {
+      const PREV = { voiceover: 'script', frames: 'voiceover', animation: 'frames' };
+      const stage = video.stage;
+      const prev = PREV[stage];
+      if (!prev) throw new HttpError(409, 'There is no earlier step to go back to.');
+      const cur = await latestOutput(db, video.id, stage);
+      if (cur?.status === 'approved') throw new HttpError(409, 'This step is already approved.');
+      const before = await approvedOutput(db, video.id, prev);
+      if (!before) throw new HttpError(409, 'The earlier step isn’t there anymore.');
+      for (const it of await db.select('items', { video_id: video.id, kind: KIND_FOR[stage] })) {
+        if (it.status !== 'superseded') await db.update('items', { id: it.id }, { status: 'superseded' });
+      }
+      await db.update('items', { id: before.id }, { status: 'superseded' });
+      const LABEL = { script: 'the script', voiceover: 'the voiceover', frames: 'the frames' };
+      await db.insert('items', { video_id: video.id, kind: 'system', stage: prev, author: 'system', payload: { text: `Back to ${LABEL[prev]}.` } });
+      const { picked, ...rest } = before.payload;
+      await db.insert('items', {
+        video_id: video.id, kind: KIND_FOR[prev], stage: prev, status: 'published', author: before.author,
+        payload: { ...(prev === 'voiceover' ? before.payload : rest), reopened: true, published_at: new Date().toISOString() },
+      });
+      await db.update('videos', { id: video.id }, { stage: prev });
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+
     // The customer edits the script text themselves. Free (not a change round); approving it is what makes it final.
     if (seg[2] === 'script' && method === 'POST') {
       if (video.stage !== 'script') throw new HttpError(409, 'The script is already approved.');
