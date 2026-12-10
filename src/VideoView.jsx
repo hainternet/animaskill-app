@@ -33,8 +33,13 @@ export default function VideoView({ id, isAdmin, onChange }) {
   const endRef = useRef(null);
   const lastCount = useRef(0);
 
+  const [gone, setGone] = useState(false);
   const load = useCallback(async () => {
-    try { setData(await api(`/videos/${id}`)); } catch (e) { setError(e.message); }
+    try { setData(await api(`/videos/${id}`)); } catch (e) {
+      // The video doesn't exist (in local dev, demo data starts fresh each time the app restarts): stop checking.
+      if (e.status === 404) { setGone(true); setData(null); return; }
+      setError(e.message);
+    }
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -42,10 +47,10 @@ export default function VideoView({ id, isAdmin, onChange }) {
   const stageNow = data?.video.stage;
   useEffect(() => { if (stageNow) onChange?.(); }, [stageNow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!data?.waiting && data?.video.stage !== 'animation') return;
+    if (gone || (!data?.waiting && data?.video.stage !== 'animation')) return;
     const t = setInterval(load, data?.video.stage === 'animation' ? 3000 : 5000);
     return () => clearInterval(t);
-  }, [data, load]);
+  }, [data, load, gone]);
   useEffect(() => {
     if (data && data.items.length !== lastCount.current) {
       lastCount.current = data.items.length;
@@ -57,6 +62,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
     if (busy) requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
   }, [busy]);
 
+  if (gone) return <div className="page"><div className="err">This video isn’t here anymore. In local testing the demo videos start fresh every time the app restarts, so pick a video from the list or start a new one.</div></div>;
   if (!data) return error ? <div className="page"><div className="err">{error}</div></div> : null;
   const { video, brand, items, waiting } = data;
   const stage = video.stage;
