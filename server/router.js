@@ -218,6 +218,10 @@ async function route(request, env) {
         const pull = packOf(brand).types.includes('product') ? await randomProducts(db, brand, video.id) : { products: [] };
         const products = pull.products, productSource = pull.source;
         nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd, format: formatOf(video.format), products, productSource })), script, words: take.words, voice: take.url, voiceEnd, products, productSource };
+        if (pull.problem) {
+          console.warn('products:', pull.problem);
+          nextPayload.notes = `${nextPayload.notes || ''}\n\nProducts: ${pull.problem}.${productSource === 'demo' ? ' Sample products were used instead.' : ''}`.trim();
+        }
       }
       if (stage === 'frames') nextPayload = { spec: payload.spec, script: payload.script, words: payload.words, voice: payload.voice, voiceEnd: payload.voiceEnd, products: payload.products, productSource: payload.productSource };
       await db.update('items', { id: out.id }, { status: 'approved', payload });

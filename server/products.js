@@ -126,13 +126,15 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math
 // A few random products from the brand's site, for videos about the whole store.
 export async function randomProducts(db, brand, videoId, count = 4) {
   const site = brand.site_url && new URL(brand.site_url).origin;
+  let problem = null;
   if (site) {
     try {
       const pages = [site + '/', ...(brand.tokens?.productPages || []).map((p) => new URL(p, site).href)];
       const links = new Set();
       for (const page of pages) {
-        try { productLinks(await getHtml(page), page).forEach((l) => links.add(l)); } catch (e) { console.warn('product page skipped:', e.message); }
+        try { productLinks(await getHtml(page), page).forEach((l) => links.add(l)); } catch (e) { problem = `couldn't open ${page} (${e.message})`; console.warn('product page skipped:', e.message); }
       }
+      if (!links.size && !problem) problem = `no product links found on ${site}`;
       const picked = [];
       const queue = shuffle([...links]).slice(0, count * 3);
       while (picked.length < count && queue.length) {
@@ -142,11 +144,12 @@ export async function randomProducts(db, brand, videoId, count = 4) {
       }
       console.log(`products: ${links.size} product links on ${site}, imported ${picked.length}`);
       if (picked.length) return { products: picked, source: site };
-    } catch (e) { console.error('product pull failed', e.message); }
+      if (links.size) problem = `found ${links.size} products on ${site} but couldn't read their photos`;
+    } catch (e) { problem = e.message; console.error('product pull failed', e.message); }
   }
   // Demo data (no site, or the site can't be reached in local dev)
-  if (brand.demo_products?.length) return { products: shuffle([...brand.demo_products]).slice(0, count), source: 'demo' };
-  return { products: [], source: null };
+  if (brand.demo_products?.length) return { products: shuffle([...brand.demo_products]).slice(0, count), source: 'demo', problem };
+  return { products: [], source: null, problem };
 }
 
 // What Claude is told about the products it may show.

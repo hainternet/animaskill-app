@@ -31,9 +31,14 @@ async function getBundle() {
 }
 
 // Relative asset paths (/api/files/...) belong to the app, so make them full URLs.
+// The app makes every file a full URL before sending the spec; this catches anything still relative.
+const FILE_KEYS = new Set(['src', 'voice', 'music', 'logo', 'cursor']);
 function absolutise(spec, base) {
-  const fix = (u) => (u && u.startsWith('/') ? new URL(u, base).href : u);
-  return { ...spec, voice: fix(spec.voice), music: fix(spec.music), brand: { ...spec.brand, logo: fix(spec.brand?.logo) } };
+  const fix = (u) => (typeof u !== 'string' || /^(https?:|data:|blob:)/.test(u) ? u : new URL(u.startsWith('/') ? u : `/${u}`, base).href);
+  const walk = (v) => Array.isArray(v) ? v.map(walk)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, FILE_KEYS.has(k) ? fix(x) : walk(x)]))
+    : v;
+  return walk(spec);
 }
 
 async function run(id, spec) {

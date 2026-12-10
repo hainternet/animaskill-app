@@ -18,7 +18,20 @@ async function client(env) {
 // Local development: the renderer started by `npm run dev` (scripts/local-render-server.mjs).
 const localUrl = (env, local) => env.LOCAL_RENDER_URL || (local ? 'http://localhost:8790' : null);
 
+// Every file the video uses (voice, music, logo, cursor, product photos) as a full URL the renderer can download.
+// "/files/..." is our storage; "demo/..." is a file the app serves from public/.
+const FILE_KEYS = new Set(['src', 'voice', 'music', 'logo', 'cursor']);
+export function absolutise(spec, base) {
+  if (!base) return spec;
+  const fix = (u) => (typeof u !== 'string' || /^(https?:|data:|blob:)/.test(u) ? u : new URL(u.startsWith('/') ? u : `/${u}`, base).href);
+  const walk = (v) => Array.isArray(v) ? v.map(walk)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, FILE_KEYS.has(k) ? fix(x) : walk(x)]))
+    : v;
+  return walk(spec);
+}
+
 export async function startRender(env, spec, videoId, { origin, local } = {}) {
+  spec = absolutise(spec, env.PUBLIC_URL || origin);
   if (!hasLambda(env)) {
     const base = localUrl(env, local);
     if (base) {
