@@ -215,7 +215,7 @@ async function route(request, env) {
         const voiceEnd = take.duration || take.words.at(-1)?.end || 0;
         // Brands that sell products (their pack has product elements) get a few random products from their site;
         // Claude shows them only if the script is about the store.
-        const pull = packOf(brand).types.includes('product') ? await randomProducts(db, brand, video.id) : { products: [] };
+        const pull = packOf(brand).types.includes('product') ? await randomProducts(env, db, brand, video.id) : { products: [] };
         const products = pull.products, productSource = pull.source;
         nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd, format: formatOf(video.format), products, productSource })), script, words: take.words, voice: take.url, voiceEnd, products, productSource };
         if (pull.problem) {

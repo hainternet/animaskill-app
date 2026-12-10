@@ -9,3 +9,4 @@ render/public/
 server/vendor/remotion-lambda-client.js
 .env
 render/public/demo/paz/*.mp3
+.venv-cutout/

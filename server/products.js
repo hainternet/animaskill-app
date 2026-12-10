@@ -104,8 +104,24 @@ async function getImage(url) {
   return { bytes: await r.arrayBuffer(), type };
 }
 
-// Read one product page and copy its best photo (a cut-out one if there is one) into our storage.
-export async function importProduct(db, videoId, url, i = 0) {
+// The cut-out service: CUTOUT_URL in production (later: AWS), the local one in development.
+export const cutoutUrl = (env, db) => env.CUTOUT_URL || (db.kind === 'mock' ? 'http://localhost:8791' : null);
+
+// Photo on white -> transparent PNG via the cut-out service (BEN3). Null if the service isn't running or fails.
+async function cutOut(env, db, img) {
+  const base = cutoutUrl(env, db);
+  if (!base) return null;
+  try {
+    const r = await fetch(`${base}/cutout`, { method: 'POST', headers: { 'content-type': img.type }, body: img.bytes });
+    if (!r.ok) { console.warn('cut-out failed:', r.status, (await r.text()).slice(0, 200)); return null; }
+    return { bytes: await r.arrayBuffer(), type: 'image/png' };
+  } catch {
+    return null; // not running: keep the original photo
+  }
+}
+
+// Read one product page, copy its photo into our storage, and a cut-out version when the photo has a background.
+export async function importProduct(env, db, videoId, url, i = 0) {
   const p = parseProduct(await getHtml(url), url);
   let chosen = null;
   for (const src of p.images) {
@@ -118,14 +134,20 @@ export async function importProduct(db, videoId, url, i = 0) {
   }
   if (!chosen || !p.name) return null;
   const ext = chosen.type.includes('webp') ? 'webp' : chosen.type.includes('png') ? 'png' : 'jpg';
-  const stored = await db.putFile('assets', `${videoId}/product-${Date.now()}-${i}.${ext}`, chosen.bytes, chosen.type);
-  return { name: p.name, price: p.price, oldPrice: p.oldPrice, url, src: stored, original: chosen.src, cutout: chosen.alpha };
+  const stamp = `${videoId}/product-${Date.now()}-${i}`;
+  const original = await db.putFile('assets', `${stamp}.${ext}`, chosen.bytes, chosen.type);
+  let src = original, cutout = chosen.alpha;
+  if (!chosen.alpha) {
+    const cut = await cutOut(env, db, chosen);
+    if (cut) { src = await db.putFile('assets', `${stamp}-cutout.png`, cut.bytes, cut.type); cutout = true; }
+  }
+  return { name: p.name, price: p.price, oldPrice: p.oldPrice, url, src, original, cutout, photo: chosen.src };
 }
 
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // A few random products from the brand's site, for videos about the whole store.
-export async function randomProducts(db, brand, videoId, count = 4) {
+export async function randomProducts(env, db, brand, videoId, count = 4) {
   const site = brand.site_url && new URL(brand.site_url).origin;
   let problem = null;
   if (site) {
@@ -140,7 +162,7 @@ export async function randomProducts(db, brand, videoId, count = 4) {
       const queue = shuffle([...links]).slice(0, count * 3);
       while (picked.length < count && queue.length) {
         const batch = queue.splice(0, count - picked.length);
-        const got = await Promise.all(batch.map((u, i) => importProduct(db, videoId, u, picked.length + i).catch(() => null)));
+        const got = await Promise.all(batch.map((u, i) => importProduct(env, db, videoId, u, picked.length + i).catch(() => null)));
         picked.push(...got.filter(Boolean));
       }
       console.log(`products: ${links.size} product links on ${site}, imported ${picked.length}`);
@@ -162,4 +184,12 @@ script is about products, the store or a sale (for a store-wide deal, a few of t
 Use each "src" exactly as given and never invent products, names or prices. Prices: only these, and only if the script
 doesn't contradict them (a store-wide percentage is a badge, not a product price).
 ${lines.join('\n')}`;
+}
+
+// Products whose photo couldn't be cut out are shown on a white photo card; cut-out ones float free.
+export function markCards(spec, products) {
+  if (!products?.length) return spec;
+  const bySrc = new Map(products.map((p) => [p.src, p]));
+  const fix = (el) => (el.type === 'product' && bySrc.has(el.src) ? { ...el, card: !bySrc.get(el.src).cutout } : el);
+  return { ...spec, scenes: spec.scenes.map((sc) => ({ ...sc, elements: sc.elements.map(fix) })), overlays: (spec.overlays || []).map(fix) };
 }

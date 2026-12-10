@@ -5,8 +5,8 @@ import { Img, useVideoConfig } from 'remotion';
 import { prog, land, gravity, move, clamp01, lerp, asset } from '../../motion.js';
 import { Sweep } from '../../core.jsx';
 
-// Product photos are shown as they are on the site: on their own (usually white) background, so they sit on a white
-// photo card. Cutting the background out in the browser wasn't clean enough on white soles and toe caps.
+// Product photos are cut out on import (BEN3). A photo that still has its background is shown on a white photo
+// card instead ("card": true, set by the server).
 function Photo({ el, style }) {
   return <Img src={asset(el.src)} style={style} />;
 }
@@ -87,9 +87,15 @@ export function Product({ el, t, brand }) {
   const turn = Math.sin(life * 1.1) * 1.6 * clamp01(life * 2);
   return (
     <div style={{ width: w, height: w * 0.72, position: 'relative' }}>
+      {!el.card && (
+        <div style={{ position: 'absolute', left: '50%', bottom: w * 0.02, width: w * 0.7, height: w * 0.08, borderRadius: '50%', background: 'rgba(0,0,0,0.35)', filter: 'blur(18px)', transform: `translateX(-50%) scaleX(${lerp(0.4, 1, p)}) translateY(${floatY * 0.3}px)`, opacity: p * (brand.look === 'arena' ? 0.8 : 0.5) }} />
+      )}
       <div style={{
-        position: 'absolute', inset: 0, background: '#FFFFFF', borderRadius: w * 0.06, padding: w * 0.04, boxSizing: 'border-box',
-        boxShadow: brand.look === 'arena' ? `0 30px 80px rgba(0,0,0,0.55), 0 0 60px ${brand.accent}33` : '0 26px 60px rgba(0,0,0,0.14)',
+        position: 'absolute', inset: 0, boxSizing: 'border-box',
+        ...(el.card ? {
+          background: '#FFFFFF', borderRadius: w * 0.06, padding: w * 0.04,
+          boxShadow: brand.look === 'arena' ? `0 30px 80px rgba(0,0,0,0.55), 0 0 60px ${brand.accent}33` : '0 26px 60px rgba(0,0,0,0.14)',
+        } : {}),
         transform: `translate(${dx * speed}px, ${dy * speed + floatY}px) rotate(${lerp(tilt - 14 * Math.sign(dx || 1), tilt, p) + settle + turn}deg)`,
         filter: speed > 0.02 ? `blur(${speed * 16}px)` : undefined, opacity: clamp01(p * 4),
       }}>

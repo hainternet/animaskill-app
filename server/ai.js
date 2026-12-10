@@ -2,7 +2,7 @@
 // Each falls back to canned output when its API key is missing, so the whole flow runs locally.
 
 import { mockScript, mockWords, mockWav } from './mock.js';
-import { productBrief } from './products.js';
+import { productBrief, markCards } from './products.js';
 import { elementDocs, exampleSpec, cleanSpec, fullSpec, retimedExample, packOf } from './spec.js';
 import { FORMATS, formatOf } from './formats.js';
 
@@ -237,7 +237,7 @@ export async function designFrames(env, brand, { script, words, voice, voiceEnd,
   if (!env.ANTHROPIC_API_KEY) {
     const scenes = previous ? { scenes: previous.scenes, overlays: previous.overlays } : withProducts(retimedExample(voiceEnd, format, pack), products);
     const vol = motionOnly ? mockMusicVolume(feedback, previous?.musicVolume ?? 0.14) : null;
-    return { spec: fullSpec(brand, cleanSpec(scenes, pack), { voice, voiceEnd, format }), musicVolume: vol, musicOnly: vol != null, mock: true };
+    return { spec: markCards(fullSpec(brand, cleanSpec(scenes, pack), { voice, voiceEnd, format }), products), musicVolume: vol, musicOnly: vol != null, mock: true };
   }
   const task = `Task: design this video as a scene spec. The spec is both the storyboard the customer approves
 (one still per scene) and the animation that gets rendered, so design real frames, timed to the approved voiceover:
@@ -264,5 +264,5 @@ JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in Englis
   }
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
   const musicVolume = Number.isFinite(+result.musicVolume) ? Math.min(0.5, Math.max(0, +result.musicVolume)) : null;
-  return { spec: fullSpec(brand, cleanSpec(result, pack), { voice, voiceEnd, format }), notes: result.notes, musicVolume, musicOnly: !!result.musicOnly && musicVolume != null, usage };
+  return { spec: markCards(fullSpec(brand, cleanSpec(result, pack), { voice, voiceEnd, format }), products), notes: result.notes, musicVolume, musicOnly: !!result.musicOnly && musicVolume != null, usage };
 }
