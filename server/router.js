@@ -11,7 +11,7 @@ import { currentUser } from './auth.js';
 import { writeScript, voiceTakes, designFrames, cleanScript, voiceText, reviseVoice, addNikud, stripNikud } from './ai.js';
 import { startRender, checkRender } from './render.js';
 import { searchMusic, importTrack } from './music.js';
-import { randomProducts } from './products.js';
+import { randomProducts, switchProduct } from './products.js';
 import { listVoices, voiceOptions, voiceSample } from './voices.js';
 import { packOf } from './spec.js';
 import { FORMATS, formatOf } from './formats.js';
@@ -152,6 +152,22 @@ async function route(request, env) {
     }
 
     // Pick the background music for this video, at the animation step. Not a change round.
+    // Switch a product between its cut-out and the original photo (free, any time before the render).
+    if (seg[2] === 'products' && method === 'POST') {
+      if (!['frames', 'animation'].includes(video.stage)) throw new HttpError(409, 'Products can be changed at the frames and animation steps.');
+      const out = await latestOutput(db, video.id, video.stage);
+      if (!out || out.status === 'approved') throw new HttpError(409, 'This step is already approved.');
+      const products = [...(out.payload.products || [])];
+      const i = Number(body.index);
+      const p = products[i];
+      if (!p) throw new HttpError(400, 'No such product.');
+      const useCutout = !!body.cutout;
+      if (!p.cutoutSrc || !p.original) throw new HttpError(400, 'This photo has no cut-out to switch with.');
+      products[i] = { ...p, src: useCutout ? p.cutoutSrc : p.original, cutout: useCutout };
+      await db.update('items', { id: out.id }, { payload: { ...out.payload, products, spec: switchProduct(out.payload.spec, p, useCutout) } });
+      return json(await videoDetail(db, video.id, isAdmin));
+    }
+
     if (seg[2] === 'music' && method === 'POST') {
       if (video.stage !== 'animation') throw new HttpError(409, 'Music is chosen at the animation step.');
       const out = await latestOutput(db, video.id, 'animation');

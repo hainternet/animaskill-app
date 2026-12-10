@@ -124,3 +124,15 @@ th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spa
 .voiceopt.on { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 76, 255, 0.12); }
 .playbtn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: none; background: var(--blue); color: #fff; cursor: pointer; font-size: 12px; }
 .playbtn:disabled { background: var(--line2); cursor: default; }
+
+.productpicks { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.productgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.productpick { display: flex; flex-direction: column; gap: 5px; padding: 8px; border: 1px solid var(--line2); border-radius: 12px; background: #fff; }
+.productthumb { height: 90px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #fff; overflow: hidden; }
+.productthumb.cut { background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 14px 14px; }
+.productthumb img { max-width: 92%; max-height: 92%; object-fit: contain; }
+.seg { display: flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+.seg button { flex: 1; border: none; background: #fff; padding: 5px 4px; font-size: 12px; cursor: pointer; }
+.seg button.on { background: var(--blue); color: #fff; }
+.seg button:disabled:not(.on) { color: #aaa; cursor: default; }
+.seg button.on:disabled { cursor: default; }

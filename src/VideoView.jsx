@@ -536,6 +536,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
           </span>
           <MusicChoice p={p} brand={brand} canPick={canPickMusic} busy={busy}
             onPick={(body) => act('music', `/videos/${it.video_id}/music`, body)} />
+          <ProductPicks it={it} interactive={canPickMusic} act={act} busy={busy} />
           {children}
         </div>
       </div>
@@ -563,10 +564,41 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
         {interactive && noted.map(([sid, n]) => (
           <div className="note" key={sid}><strong>Your note on frame {sceneLabel(sid)}:</strong> {n}</div>
         ))}
+        <ProductPicks it={it} interactive={interactive} act={act} busy={busy} />
       </>
     );
   }
   return null;
+}
+
+// The store products in this video: each can show its cut-out (floating) or the original photo (on a white card).
+const fileUrl = (u) => (!u || /^(https?:|\/)/.test(u) ? u : `/${u}`);
+function ProductPicks({ it, interactive, act, busy }) {
+  const products = it.payload.products || [];
+  if (!products.length) return null;
+  const set = (i, cutout) => act('product', `/videos/${it.video_id}/products`, { index: i, cutout });
+  return (
+    <div className="productpicks">
+      <span className="small" style={{ fontWeight: 600 }}>Products from the store{it.payload.productSource === 'demo' ? ' (samples)' : ''}</span>
+      <div className="productgrid">
+        {products.map((p, i) => (
+          <div className="productpick" key={i}>
+            <div className={`productthumb ${p.cutout ? 'cut' : ''}`}><img src={fileUrl(p.src)} alt="" /></div>
+            <div className="tiny" dir="rtl" style={{ fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3 }}>{p.name}</div>
+            {p.price ? <div className="tiny" dir="ltr">₪{p.price}{p.oldPrice ? <s style={{ marginLeft: 6 }}>₪{p.oldPrice}</s> : null}</div> : null}
+            {p.cutoutSrc && p.original ? (
+              <div className="seg">
+                <button className={p.cutout ? 'on' : ''} disabled={!interactive || !!busy || p.cutout} onClick={() => set(i, true)}>Cut-out</button>
+                <button className={!p.cutout ? 'on' : ''} disabled={!interactive || !!busy || !p.cutout} onClick={() => set(i, false)}>Original photo</button>
+              </div>
+            ) : (
+              <span className="tiny">{p.cutout ? 'Already cut out on the site' : 'Original photo (no cut-out)'}</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 const stillFrame = (spec, sc) => Math.max(0, Math.round((sc.end - 0.15) * spec.fps) - 1);

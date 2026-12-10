@@ -136,12 +136,12 @@ export async function importProduct(env, db, videoId, url, i = 0) {
   const ext = chosen.type.includes('webp') ? 'webp' : chosen.type.includes('png') ? 'png' : 'jpg';
   const stamp = `${videoId}/product-${Date.now()}-${i}`;
   const original = await db.putFile('assets', `${stamp}.${ext}`, chosen.bytes, chosen.type);
-  let src = original, cutout = chosen.alpha;
+  let src = original, cutout = chosen.alpha, cutoutSrc = null;
   if (!chosen.alpha) {
     const cut = await cutOut(env, db, chosen);
-    if (cut) { src = await db.putFile('assets', `${stamp}-cutout.png`, cut.bytes, cut.type); cutout = true; }
+    if (cut) { cutoutSrc = src = await db.putFile('assets', `${stamp}-cutout.png`, cut.bytes, cut.type); cutout = true; }
   }
-  return { name: p.name, price: p.price, oldPrice: p.oldPrice, url, src, original, cutout, photo: chosen.src };
+  return { name: p.name, price: p.price, oldPrice: p.oldPrice, url, src, original, cutoutSrc, cutout, photo: chosen.src };
 }
 
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -191,5 +191,13 @@ export function markCards(spec, products) {
   if (!products?.length) return spec;
   const bySrc = new Map(products.map((p) => [p.src, p]));
   const fix = (el) => (el.type === 'product' && bySrc.has(el.src) ? { ...el, card: !bySrc.get(el.src).cutout } : el);
+  return { ...spec, scenes: spec.scenes.map((sc) => ({ ...sc, elements: sc.elements.map(fix) })), overlays: (spec.overlays || []).map(fix) };
+}
+
+// The customer switches one product between its cut-out and the original photo: every element showing it follows.
+export function switchProduct(spec, product, useCutout) {
+  const to = useCutout ? product.cutoutSrc : product.original;
+  const srcs = new Set([product.cutoutSrc, product.original].filter(Boolean));
+  const fix = (el) => (srcs.has(el.src) ? { ...el, src: to, ...(el.type === 'product' ? { card: !useCutout } : {}) } : el);
   return { ...spec, scenes: spec.scenes.map((sc) => ({ ...sc, elements: sc.elements.map(fix) })), overlays: (spec.overlays || []).map(fix) };
 }
