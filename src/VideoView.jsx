@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { api, getConfig } from './api.js';
 import { BrandMark } from './App.jsx';
 import { Thumbnail, Player } from '@remotion/player';
@@ -889,6 +889,13 @@ function VoicePicker({ videoId, value, onChange }) {
 const NIKUD_RE = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
 function NikudTextarea({ videoId, value, onChange, onReading, autoFocus }) {
   const ref = useRef(null);
+  // Grow with the text, so the box stays the size of the script it replaces (no inner scrollbar).
+  useLayoutEffect(() => {
+    const ta = ref.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${ta.scrollHeight + 3}px`;
+  }, [value]);
   const [menu, setMenu] = useState(null); // { x, y, start, end, word, options, loading, error }
   const open = (e) => {
     const ta = ref.current;
