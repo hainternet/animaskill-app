@@ -43,10 +43,30 @@ async function claudeJson(env, system, user) {
   });
   if (!res.ok) throw new ServiceError('Claude', res.status, await res.text());
   const data = await res.json();
-  const text = data.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  const json = text.match(/\{[\s\S]*\}/);
-  if (!json) throw new ServiceError('Claude', 200, 'reply had no JSON');
-  return { result: JSON.parse(json[0]), usage: data.usage };
+  const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  const result = extractJson(text);
+  if (!result) throw new ServiceError('Claude', 200, `reply had no readable JSON: ${text.slice(0, 400)}`);
+  return { result, usage: data.usage };
+}
+
+// The first JSON object in a reply that parses: skips code fences and any prose or stray braces around it.
+export function extractJson(text) {
+  // A Hebrew abbreviation typed with a plain quote (ע"ב, ש"ח) breaks JSON: a quote between two Hebrew letters
+  // can never be a string boundary, so it becomes the Hebrew gershayim (״).
+  const clean = text.replace(/```(?:json)?/gi, '').replace(/([\u05D0-\u05EA][\u0591-\u05C7]*)"(?=[\u05D0-\u05EA])/g, '$1״');
+  for (let start = clean.indexOf('{'); start !== -1; start = clean.indexOf('{', start + 1)) {
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < clean.length; i++) {
+      const c = clean[i];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        try { return JSON.parse(clean.slice(start, i + 1)); } catch { break; }
+      }
+    }
+  }
+  return null;
 }
 
 const brandSystem = (brand, task) => `You are the motion studio assistant for Animaskill, working for the brand "${brand.name}".
