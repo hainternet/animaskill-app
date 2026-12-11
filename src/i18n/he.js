@@ -392,6 +392,7 @@ export default {
   'Demo mode: without a Claude key only the pace can change.': 'מצב הדגמה: בלי מפתח Claude אפשר לשנות רק את הקצב.',
   'Demo mode: without a Claude key only the pace can change (now {n}x).': 'מצב הדגמה: בלי מפתח Claude אפשר לשנות רק את הקצב (עכשיו פי {n}).',
   // ---------- UX fixes ----------
+  'Steps': 'שלבים',
   'Brand style': 'סגנון המותג',
   'Choose a brand to start.': 'בחרו מותג כדי להתחיל.',
   'Example on the new-video page (a typical script or brief for this brand)': 'דוגמה בעמוד הסרטון החדש (תסריט או תיאור טיפוסי למותג הזה)',

@@ -131,12 +131,17 @@ export default function VideoView({ id, isAdmin, onChange }) {
             {t('AI cost')} {usd(data.costs.totals.all)} {showCost ? '▴' : '▾'}
           </button>
         )}
-        <ol className="pills">
-          {STAGES.map((s, i) => (
-            <li key={s} className={video.stage === 'done' || i < stageIdx ? 'done' : i === stageIdx ? 'now' : ''}>
-              {stageLabel(s)}{video.stage === 'done' || i < stageIdx ? ' ✓' : ''}
-            </li>
-          ))}
+        <ol className="steps" aria-label={t('Steps')}>
+          {STAGES.map((s, i) => {
+            const done = video.stage === 'done' || i < stageIdx;
+            const now = !done && i === stageIdx;
+            return (
+              <li key={s} className={done ? 'done' : now ? 'now' : ''} aria-current={now ? 'step' : undefined}>
+                <span className="stepdot">{done ? '✓' : i + 1}</span>
+                <span className="steplabel">{stageLabel(s)}</span>
+              </li>
+            );
+          })}
         </ol>
       </div>
 
