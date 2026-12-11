@@ -9,6 +9,9 @@ import { FORMATS, formatOf } from './formats.js';
 const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
 
 // An error from Claude or ElevenLabs: customers see a plain message, the full detail goes to the server log.
+// The customer's interface language (the X-Lang header): Claude writes its notes to them in it.
+export const noteLang = (env) => (env.UI_LANG === 'en' ? 'English' : 'Hebrew');
+
 export class ServiceError extends Error {
   constructor(service, status, detail) {
     super(friendly(service, status, detail));
@@ -69,7 +72,7 @@ Write it twice:
 - "voice" is exactly the same words as the narrator should read them: one flowing paragraph, punctuated for natural
   speech (a period only where a sentence really ends, commas for breaths, no break where a line continues the same
   sentence), with numbers, percentages, phone numbers and symbols written out as spoken words.
-JSON shape: {"title": short internal title in English, "text": "...", "voice": "...", "notes": one or two sentences in English for the customer about the choices}`;
+JSON shape: {"title": short internal title in English, "text": "...", "voice": "...", "notes": one or two sentences in ${noteLang(env)} for the customer about the choices}`;
   const user = previous
     ? `Brief: ${brief}\n\nCurrent script:\n${previous}\n\nRequested changes: ${feedback}\nRevise the script.`
     : `Brief or draft from the customer:\n${brief}`;
@@ -151,7 +154,7 @@ You control:
   Include only the settings the note calls for; the current ones are kept otherwise.
 - "script": only if the wording changed, the on-screen script with the same words (one idea per line, no period at the
   end of a line, numbers as digits). Otherwise null.
-JSON shape: {"voice": "...", "settings": {...}, "script": null | "...", "notes": one sentence in English for the customer saying what you changed}`;
+JSON shape: {"voice": "...", "settings": {...}, "script": null | "...", "notes": one sentence in ${noteLang(env)} for the customer saying what you changed}`;
   const user = `On-screen script:\n${script}\n\nCurrent narration:\n${narration}\n\nCurrent voice settings: ${JSON.stringify(settings)}\n\nThe customer's note:\n${feedback}`;
   const { result, usage } = await claudeJson(env, brandSystem(brand, task), user);
   return {
@@ -266,7 +269,7 @@ for its own size, and make it look clearly different.
 ${JSON.stringify(exampleSpec(pack))}
 </example>
 
-JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in English for the customer on the idea}`;
+JSON shape: {"scenes": [...], "overlays": [...], "notes": one sentence in ${noteLang(env)} for the customer on the idea}`;
   const timing = words.map((w) => `${w.w}@${w.start}-${w.end}`).join(' ');
   let user = `Approved script:\n${script}\n\nWord timings (word@start-end seconds):\n${timing}\n\nThe voice ends at ${voiceEnd}s.${productBrief(products, productSource)}`;
   if (previous) {

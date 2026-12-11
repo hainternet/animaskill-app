@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { api, loadConfig, getConfig, sendMagicLink, onAuthChange, logout, devLogin } from './api.js';
 import VideoView, { NewVideo } from './VideoView.jsx';
+import { t, tServer, getLang, setLang } from './i18n.js';
 import { Queue, Brands, Members, Costs } from './Admin.jsx';
 
 export function Logo() {
@@ -74,16 +75,16 @@ function Login({ config, err, onDone }) {
     <div className="login">
       <div className="card">
         <Logo />
-        <h1 className="display" style={{ margin: '8px 0 0', fontSize: 26 }}>Log in to your studio</h1>
+        <h1 className="display" style={{ margin: '8px 0 0', fontSize: 26 }}>{t('Log in to your studio')}</h1>
         {config.mode === 'mock' ? (
           <>
-            <p className="small" style={{ margin: 0 }}>Local demo mode: no real accounts. Pick who to be.</p>
-            <button className="btn dark block" onClick={() => { devLogin('customer'); onDone(); }}>Orens College (customer)</button>
-            <button className="btn dark block" onClick={() => { devLogin('paz'); onDone(); }}>Paz Sport (customer)</button>
-            <button className="btn ghost block" onClick={() => { devLogin('admin'); onDone(); }}>Animaskill designer (admin)</button>
+            <p className="small" style={{ margin: 0 }}>{t('Local demo mode: no real accounts. Pick who to be.')}</p>
+            <button className="btn dark block" onClick={() => { devLogin('customer'); onDone(); }}>{t('Orens College (customer)')}</button>
+            <button className="btn dark block" onClick={() => { devLogin('paz'); onDone(); }}>{t('Paz Sport (customer)')}</button>
+            <button className="btn ghost block" onClick={() => { devLogin('admin'); onDone(); }}>{t('Animaskill designer (admin)')}</button>
           </>
         ) : sent ? (
-          <p style={{ margin: 0, lineHeight: 1.6 }}>We sent a login link to <strong>{email}</strong>. Open it on this device.</p>
+          <p style={{ margin: 0, lineHeight: 1.6 }}>{t('We sent a login link to {email}. Open it on this device.', { email })}</p>
         ) : (
           <form
             style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
@@ -92,14 +93,21 @@ function Login({ config, err, onDone }) {
               try { await sendMagicLink(email); setSent(true); } catch (x) { setError(x.message); }
             }}
           >
-            <label className="field">Work email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-            <button className="btn dark block">Email me a login link</button>
+            <label className="field">{t('Work email')}<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <button className="btn dark block">{t('Email me a login link')}</button>
           </form>
         )}
-        {error && <div className="err">{error}</div>}
+        {error && <div className="err">{tServer(error)}</div>}
+        <LangSwitch />
       </div>
     </div>
   );
+}
+
+// Hebrew / English. The page reloads in the other language.
+export function LangSwitch() {
+  const other = getLang() === 'he' ? 'en' : 'he';
+  return <button className="linkbtn langswitch" onClick={() => setLang(other)}>{other === 'en' ? 'English' : 'עברית'}</button>;
 }
 
 function Shell({ me, refreshMe, onLogout }) {
@@ -145,27 +153,27 @@ function Shell({ me, refreshMe, onLogout }) {
             <BrandMark brand={me.brand} />
             <div className="meta">
               <span style={{ fontWeight: 600 }}>{me.brand.name}</span>
-              <span className="small">Brand style: {me.brand.name.split(' ')[0]} motion</span>
+              <span className="small">{t('Brand style: {name} motion', { name: me.brand.name.split(' ')[0] })}</span>
             </div>
           </div>
         )}
-        <button className="btn dark block" onClick={() => go('/new')}>New video</button>
+        <button className="btn dark block" onClick={() => go('/new')}>{t('New video')}</button>
 
         {isAdmin && (
           <nav className="nav">
-            <span className="navlabel">Studio</span>
+            <span className="navlabel">{t('Studio')}</span>
             <button className={`navitem ${!section || section === 'queue' ? 'active' : ''}`} onClick={() => go('/queue')}>
-              <span>Review queue</span>{queue.length > 0 && <span className="count">{queue.length}</span>}
+              <span>{t('Review queue')}</span>{queue.length > 0 && <span className="count">{queue.length}</span>}
             </button>
-            <button className={`navitem ${section === 'brands' ? 'active' : ''}`} onClick={() => go('/brands')}><span>Brands</span></button>
-            <button className={`navitem ${section === 'members' ? 'active' : ''}`} onClick={() => go('/members')}><span>People</span></button>
-            <button className={`navitem ${section === 'costs' ? 'active' : ''}`} onClick={() => go('/costs')}><span>Costs</span></button>
+            <button className={`navitem ${section === 'brands' ? 'active' : ''}`} onClick={() => go('/brands')}><span>{t('Brands')}</span></button>
+            <button className={`navitem ${section === 'members' ? 'active' : ''}`} onClick={() => go('/members')}><span>{t('People')}</span></button>
+            <button className={`navitem ${section === 'costs' ? 'active' : ''}`} onClick={() => go('/costs')}><span>{t('Costs')}</span></button>
           </nav>
         )}
 
         <nav className="nav">
-          <span className="navlabel">Videos</span>
-          {videos.length === 0 && <span className="small" style={{ padding: '0 8px' }}>No videos yet.</span>}
+          <span className="navlabel">{t('Videos')}</span>
+          {videos.length === 0 && <span className="small" style={{ padding: '0 8px' }}>{t('No videos yet.')}</span>}
           {videos.map((v, i) => {
             const active = (section === 'video' && id === v.id) || (!isAdmin && !section && i === 0);
             return (
@@ -174,7 +182,7 @@ function Shell({ me, refreshMe, onLogout }) {
                   {v.title}
                   {isAdmin && <span className="tiny" style={{ display: 'block', fontWeight: 400 }}>{brandName(v.brand_id)}</span>}
                 </span>
-                <span className={`st ${v.status}`}>{v.status}</span>
+                <span className={`st st-${v.status.replace(/\s+/g, '-').toLowerCase()}`}>{tServer(v.status)}</span>
               </button>
             );
           })}
@@ -183,16 +191,16 @@ function Shell({ me, refreshMe, onLogout }) {
         <div className="usage">
           {!isAdmin && me.brand ? (
             <>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>This month</span>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>{t('This month')}</span>
               <div className="bar"><div style={{ width: `${Math.min(100, (me.brand.used / me.brand.plan_videos) * 100)}%` }} /></div>
               <span className="small" style={{ color: 'var(--ink2)' }}>
-                {me.brand.used} of {me.brand.plan_videos} videos used · {me.brand.credits} extra {me.brand.credits === 1 ? 'credit' : 'credits'}
+                {t('{used} of {plan} videos used', { used: me.brand.used, plan: me.brand.plan_videos })} · {t(me.brand.credits === 1 ? '{n} extra credit' : '{n} extra credits', { n: me.brand.credits })}
               </span>
             </>
           ) : (
-            <span className="small">{me.email} · admin{getConfig().mode === 'mock' ? ' · demo mode' : ''}</span>
+            <span className="small">{me.email} · {t('admin')}{getConfig().mode === 'mock' ? ` · ${t('demo mode')}` : ''}</span>
           )}
-          <button className="linkbtn" onClick={onLogout}>Log out</button>
+          <span style={{ display: 'flex', gap: 14 }}><button className="linkbtn" onClick={onLogout}>{t('Log out')}</button><LangSwitch /></span>
         </div>
       </aside>
       <main className="main">{page}</main>

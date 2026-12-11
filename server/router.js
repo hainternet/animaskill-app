@@ -36,6 +36,8 @@ const json = (data, status = 200) =>
 
 export async function handle(request, env) {
   try {
+    // The customer's interface language: Claude's notes to them are written in it.
+    env = { ...env, UI_LANG: request.headers.get('x-lang') === 'en' ? 'en' : 'he' };
     return await route(request, env);
   } catch (e) {
     if (e.detail) console.error(`[${new Date().toISOString()}] ${e.detail}`);

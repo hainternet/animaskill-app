@@ -5,6 +5,7 @@ import { Thumbnail, Player } from '@remotion/player';
 import { prefetch } from 'remotion';
 import confetti from 'canvas-confetti';
 import { Video } from '../video/Video.jsx';
+import { t, tServer, getLang } from './i18n.js';
 
 const STAGES = ['script', 'voiceover', 'frames', 'animation'];
 // Shape helpers for the chosen video size.
@@ -13,9 +14,11 @@ const landscape = (spec) => spec.width > spec.height;
 const playerWidth = (spec) => (landscape(spec) ? 480 : spec.width === spec.height ? 360 : 300);
 export const formatLabel = (key) => {
   const f = getConfig()?.formats?.[key];
-  return f ? `${f.label} ${key} · ${f.width}×${f.height}` : key;
+  // numbers kept left-to-right inside Hebrew text (\u2066 … \u2069), so 1080×1920 doesn't flip
+  return f ? `${t(f.label)} \u2066${key}\u2069 · \u2066${f.width}×${f.height}\u2069` : key;
 };
 const STAGE_LABEL = { script: 'Script', voiceover: 'Voiceover', frames: 'Frames', animation: 'Video' };
+const stageLabel = (s) => t(STAGE_LABEL[s]);
 const AI = ['script', 'voiceover', 'frames', 'animation'];
 const hasHebrew = (s) => /[֐-׿]/.test(s || '');
 const dirOf = (s) => (hasHebrew(s) ? 'rtl' : 'ltr');
@@ -62,8 +65,8 @@ export default function VideoView({ id, isAdmin, onChange }) {
     if (busy) requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
   }, [busy]);
 
-  if (gone) return <div className="page"><div className="err">This video isn’t here anymore. In local testing the demo videos start fresh every time the app restarts, so pick a video from the list or start a new one.</div></div>;
-  if (!data) return error ? <div className="page"><div className="err">{error}</div></div> : null;
+  if (gone) return <div className="page"><div className="err">{t('This video isn’t here anymore. In local testing the demo videos start fresh every time the app restarts, so pick a video from the list or start a new one.')}</div></div>;
+  if (!data) return error ? <div className="page"><div className="err">{tServer(error)}</div></div> : null;
   const { video, brand, items, waiting } = data;
   const stage = video.stage;
   const kind = stage; // output kind matches stage name for AI stages
@@ -78,7 +81,7 @@ export default function VideoView({ id, isAdmin, onChange }) {
       onChange?.();
       return true;
     } catch (e) {
-      setError(e.code === 'no_credits' ? `${e.message} Contact the studio to add credits.` : e.message);
+      setError(e.code === 'no_credits' ? `${e.message} ${t('Contact the studio to add credits.')}` : e.message);
       return false;
     } finally {
       setBusy('');
@@ -104,13 +107,13 @@ export default function VideoView({ id, isAdmin, onChange }) {
   let footnote = '';
   if (isAdmin) {
     footnote = latest?.status === 'pending'
-      ? 'Your message regenerates the draft. The customer sees nothing until you publish.'
-      : 'You’re viewing the customer’s video. Changes you request here don’t use their rounds.';
+      ? t('Your message regenerates the draft. The customer sees nothing until you publish.')
+      : t('You’re viewing the customer’s video. Changes you request here don’t use their rounds.');
   } else if (AI.includes(stage)) {
     const left = brand.included_rounds - used;
     footnote = left > 0
-      ? `${STAGE_LABEL[stage]}: ${used} of ${brand.included_rounds} included change rounds used.`
-      : `The included rounds for this step are used. Another change uses 1 credit (${brand.credits} left).`;
+      ? t('{step}: {used} of {included} included change rounds used.', { step: stageLabel(stage), used, included: brand.included_rounds })
+      : t('The included rounds for this step are used. Another change uses 1 credit ({n} left).', { n: brand.credits });
   }
 
   return (
@@ -124,14 +127,14 @@ export default function VideoView({ id, isAdmin, onChange }) {
           </div>
         </div>
         {isAdmin && data.costs && (
-          <button className="costpill" onClick={() => setShowCost(!showCost)} title="What this video cost in AI services">
-            AI cost {usd(data.costs.totals.all)} {showCost ? '▴' : '▾'}
+          <button className="costpill" onClick={() => setShowCost(!showCost)} title={t('What this video cost in AI services')}>
+            {t('AI cost')} {usd(data.costs.totals.all)} {showCost ? '▴' : '▾'}
           </button>
         )}
         <ol className="pills">
           {STAGES.map((s, i) => (
             <li key={s} className={video.stage === 'done' || i < stageIdx ? 'done' : i === stageIdx ? 'now' : ''}>
-              {STAGE_LABEL[s]}{video.stage === 'done' || i < stageIdx ? ' ✓' : ''}
+              {stageLabel(s)}{video.stage === 'done' || i < stageIdx ? ' ✓' : ''}
             </li>
           ))}
         </ol>
@@ -150,15 +153,15 @@ export default function VideoView({ id, isAdmin, onChange }) {
         ))}
         {waiting && !isAdmin && (
           <div className="wait"><span className="dots"><span /><span /><span /></span>
-            {busy ? 'Working on it…' : 'This step is being checked. You’ll see it here as soon as it’s ready.'}
+            {busy ? t('Working on it…') : t('This step is being checked. You’ll see it here as soon as it’s ready.')}
           </div>
         )}
         {busy && (isAdmin || !waiting) && (
-          <div className="wait"><span className="dots"><span /><span /><span /></span>{BUSY_TEXT[busy] || 'Working on it…'}</div>
+          <div className="wait"><span className="dots"><span /><span /><span /></span>{t(BUSY_TEXT[busy] || 'Working on it…')}</div>
         )}
         {stage === 'animation' && <RenderStatus render={video.render} isAdmin={isAdmin} busy={busy} onRetry={() => act('render', `/videos/${id}/render`)} />}
         {stage === 'animation' && isAdmin && video.render?.status === 'failed' && <Deliver busy={busy} onDeliver={(url, note) => act('deliver', `/videos/${id}/deliver`, { url, note })} />}
-        {error && <div className="err">{error}</div>}
+        {error && <div className="err">{tServer(error)}</div>}
         <div ref={endRef} style={{ scrollMarginBottom: 140 }} />
       </div>
 
@@ -167,12 +170,12 @@ export default function VideoView({ id, isAdmin, onChange }) {
           <div className="composer">
             <textarea
               rows={1} value={text} dir="auto"
-              placeholder={isAdmin && latest?.status === 'pending' ? 'Tell the AI what to change in this draft' : stage === 'frames' ? 'Describe a change, or click a frame to note one' : stage === 'animation' ? 'Describe a change in the motion, e.g. hold the 75% a little longer' : 'Describe a change'}
+              placeholder={t(isAdmin && latest?.status === 'pending' ? 'Tell the AI what to change in this draft' : stage === 'frames' ? 'Describe a change, or click a frame to note one' : stage === 'animation' ? 'Describe a change in the motion, e.g. hold the 75% a little longer' : 'Describe a change')}
               disabled={!!busy || (!canAct && !(isAdmin && latest?.status === 'pending'))}
               onChange={(e) => { setText(e.target.value); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChanges(); } }}
             />
-            <button className="send" aria-label="Send" disabled={!!busy} onClick={sendChanges}>
+            <button className="send" aria-label={t('Send')} disabled={!!busy} onClick={sendChanges}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" /></svg>
             </button>
           </div>
@@ -202,7 +205,8 @@ const BUSY_TEXT = {
   music: 'Updating the music…',
 };
 
-const LICENSE_LABEL = { cc0: 'CC0', pdm: 'Public domain', by: 'CC BY: credit needed' };
+const LICENSE_KEYS = { cc0: 'CC0', pdm: 'Public domain', by: 'CC BY: credit needed' };
+const licenseLabel = (l) => (LICENSE_KEYS[l] ? t(LICENSE_KEYS[l]) : l);
 const fmtDur = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 
 function MusicCredit({ music }) {
@@ -210,9 +214,9 @@ function MusicCredit({ music }) {
   if (!music?.credit) return null;
   return (
     <div className="note" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span><strong>Music credit.</strong> This track is free to use as long as you credit the artist. Paste this line into the post's description:</span>
+      <span><strong>{t('Music credit.')}</strong> {t('This track is free to use as long as you credit the artist. Paste this line into the post’s description:')}</span>
       <code style={{ background: '#fff', padding: '8px 10px', borderRadius: 8, fontSize: 13 }}>{music.credit}</code>
-      <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => { navigator.clipboard?.writeText(music.credit); setCopied(true); }}>{copied ? 'Copied' : 'Copy credit'}</button>
+      <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => { navigator.clipboard?.writeText(music.credit); setCopied(true); }}>{copied ? t('Copied') : t('Copy credit')}</button>
     </div>
   );
 }
@@ -221,13 +225,13 @@ function MusicChoice({ p, brand, canPick, busy, onPick }) {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (canPick) searchMusicCached(MUSIC_CATEGORIES[0][1]).catch(() => {}); }, [canPick]);
   const m = p.music_meta;
-  const label = m ? `${m.title}${m.creator ? ` · ${m.creator}` : ''}${m.license ? ` (${LICENSE_LABEL[m.license] || m.license})` : ''}` : 'No music';
+  const label = m ? `${m.title}${m.creator ? ` · ${m.creator}` : ''}${m.license ? ` (${licenseLabel(m.license)})` : ''}` : t('No music');
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', background: 'var(--bg)', borderRadius: 12, padding: '12px 14px' }}>
         <span style={{ fontSize: 22 }} aria-hidden="true">♪</span>
-        <span style={{ fontSize: 14, flex: 1, minWidth: 0 }}><span className="small" style={{ display: 'block' }}>Background music</span><strong>{label}</strong></span>
-        {canPick && <button className="btn ghost sm" disabled={!!busy} onClick={() => setOpen(true)}>{m ? 'Change music' : 'Choose music'}</button>}
+        <span style={{ fontSize: 14, flex: 1, minWidth: 0 }}><span className="small" style={{ display: 'block' }}>{t('Background music')}</span><strong>{label}</strong></span>
+        {canPick && <button className="btn ghost sm" disabled={!!busy} onClick={() => setOpen(true)}>{m ? t('Change music') : t('Choose music')}</button>}
         {canPick && <VolumeSlider value={p.spec.musicVolume ?? 0.14} busy={busy} disabled={!p.spec.music} onCommit={(v) => onPick({ volume: v })} />}
       </div>
       {open && <MusicModal brand={brand} current={p.music_id} onClose={() => setOpen(false)} onPick={async (body) => { setOpen(false); await onPick(body); }} />}
@@ -241,10 +245,10 @@ function VolumeSlider({ value, busy, disabled, onCommit }) {
   const commit = () => { if (Math.abs(v - value) > 0.001) onCommit(v); };
   return (
     <label style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', fontSize: 13, color: 'var(--ink2)' }}>
-      Music volume
+      {t('Music volume')}
       <input type="range" min="0" max="0.4" step="0.01" value={v} disabled={!!busy || disabled} style={{ flex: 1 }}
         onChange={(e) => setV(+e.target.value)} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-      <span style={{ width: disabled ? 'auto' : 36, textAlign: 'right' }}>{disabled ? 'choose a track first' : `${Math.round((v / 0.4) * 100)}%`}</span>
+      <span style={{ width: disabled ? 'auto' : 36, textAlign: 'end' }}>{disabled ? t('choose a track first') : `${Math.round((v / 0.4) * 100)}%`}</span>
     </label>
   );
 }
@@ -292,43 +296,43 @@ function MusicModal({ brand, current, onClose, onPick }) {
     <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</div>
-        <div className="tiny">{sub}{badge && <span style={{ marginLeft: 8, background: badge.startsWith('CC BY') ? 'var(--amber-soft)' : 'var(--green-soft)', color: badge.startsWith('CC BY') ? 'var(--amber)' : 'var(--green)', padding: '1px 8px', borderRadius: 999, fontWeight: 600 }}>{badge}</span>}</div>
+        <div className="tiny">{sub}{badge && <span style={{ marginInlineStart: 8, background: badge.startsWith('CC BY') ? 'var(--amber-soft)' : 'var(--green-soft)', color: badge.startsWith('CC BY') ? 'var(--amber)' : 'var(--green)', padding: '1px 8px', borderRadius: 999, fontWeight: 600 }}>{badge}</span>}</div>
       </div>
       {src && <audio src={src} controls preload="none" style={{ height: 32, width: 220 }} />}
-      <button className={`btn sm ${active ? '' : 'ghost'}`} onClick={onUse} disabled={active}>{active ? 'Chosen' : 'Use this'}</button>
+      <button className={`btn sm ${active ? '' : 'ghost'}`} onClick={onUse} disabled={active}>{active ? t('Chosen') : t('Use this')}</button>
     </div>
   );
   return (
     <div className="modal" onClick={onClose}>
       <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span className="display" style={{ fontSize: 22 }}>Choose music</span>
-          <button className="linkbtn" onClick={onClose}>Close</button>
+          <span className="display" style={{ fontSize: 22 }}>{t('Choose music')}</span>
+          <button className="linkbtn" onClick={onClose}>{t('Close')}</button>
         </div>
         <div className="actions">
-          {library.length > 0 && <button className={`btn sm ${tab === 'library' ? 'dark' : 'ghost'}`} onClick={() => setTab('library')}>{brand.name} music</button>}
-          <button className={`btn sm ${tab === 'search' ? 'dark' : 'ghost'}`} onClick={() => setTab('search')}>Search free music</button>
-          <button className="btn sm ghost" onClick={() => onPick({ track_id: null })} disabled={!current}>No music</button>
+          {library.length > 0 && <button className={`btn sm ${tab === 'library' ? 'dark' : 'ghost'}`} onClick={() => setTab('library')}>{t('{brand} music', { brand: brand.name })}</button>}
+          <button className={`btn sm ${tab === 'search' ? 'dark' : 'ghost'}`} onClick={() => setTab('search')}>{t('Search free music')}</button>
+          <button className="btn sm ghost" onClick={() => onPick({ track_id: null })} disabled={!current}>{t('No music')}</button>
         </div>
-        {tab === 'library' && <div>{library.map((t) => row(t.id, t.name, 'From your brand’s library', t.url, null, () => onPick({ track_id: t.id }), current === t.id))}</div>}
+        {tab === 'library' && <div>{library.map((tr) => row(tr.id, tr.name, t('From your brand’s library'), tr.url, null, () => onPick({ track_id: tr.id }), current === tr.id))}</div>}
         {tab === 'search' && (
           <>
             <div className="cats">
               {MUSIC_CATEGORIES.map(([label, query]) => (
                 <button key={label} type="button" className={`cat ${cat === label ? 'on' : ''}`} disabled={loading}
-                  onClick={() => { setCat(label); setQ(query); search(1, query); }}>{label}</button>
+                  onClick={() => { setCat(label); setQ(query); search(1, query); }}>{t(label)}</button>
               ))}
             </div>
             <form className="row" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); setCat(''); search(1, q); }}>
-              <label className="field">Or describe the mood or style<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. upbeat corporate, calm piano, energetic electronic" /></label>
-              <button className="btn" style={{ flex: 'none' }} disabled={loading}>{loading ? 'Searching…' : 'Search'}</button>
+              <label className="field">{t('Or describe the mood or style (in English)')}<input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('e.g. upbeat corporate, calm piano, energetic electronic')} dir="ltr" /></label>
+              <button className="btn" style={{ flex: 'none' }} disabled={loading}>{loading ? t('Searching…') : t('Search')}</button>
             </form>
-            <span className="tiny">Free music from Openverse, showing only tracks whose licence allows use in a business video. Tracks marked “CC BY” need a credit in the post, and you'll get the line to paste with your finished video.</span>
-            {err && <div className="err">{err}</div>}
-            {loading && !res?.results?.length && <div className="wait" style={{ alignSelf: 'stretch' }}><span className="dots"><span /><span /><span /></span>Finding music…</div>}
-            {!loading && res && res.results.length === 0 && <span className="small">No tracks found. Try another word.</span>}
-            <div>{res?.results.map((t) => row(t.id, t.title, `${t.creator || 'Unknown artist'} · ${fmtDur(t.duration)} · ${t.source}`, t.url, LICENSE_LABEL[t.license], () => onPick({ openverse_id: t.id }), current === `ov:${t.id}`))}</div>
-            {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page, q)}>More results</button>}
+            <span className="tiny">{t('Free music from Openverse, showing only tracks whose licence allows use in a business video. Tracks marked “CC BY” need a credit in the post, and you’ll get the line to paste with your finished video.')}</span>
+            {err && <div className="err">{tServer(err)}</div>}
+            {loading && !res?.results?.length && <div className="wait" style={{ alignSelf: 'stretch' }}><span className="dots"><span /><span /><span /></span>{t('Finding music…')}</div>}
+            {!loading && res && res.results.length === 0 && <span className="small">{t('No tracks found. Try another word.')}</span>}
+            <div>{res?.results.map((tr) => row(tr.id, tr.title, `${tr.creator || t('Unknown artist')} · ${fmtDur(tr.duration)} · ${tr.source}`, tr.url, licenseLabel(tr.license), () => onPick({ openverse_id: tr.id }), current === `ov:${tr.id}`))}</div>
+            {res?.more && <button className="btn ghost sm" style={{ alignSelf: 'center' }} disabled={loading} onClick={() => search(page, q)}>{t('More results')}</button>}
           </>
         )}
       </div>
@@ -373,17 +377,17 @@ function Delivered({ p, title, id, brand }) {
             : spec && <PreviewPlayer spec={spec} />}
         </div>
         <div style={{ flex: 1, minWidth: 240, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <span className="display" style={{ fontSize: 22 }}>Your video is ready 🎬</span>
+          <span className="display" style={{ fontSize: 22 }}>{t('Your video is ready 🎬')}</span>
           {dl ? (
             <a href={dl} download={`${fileName(title)}.mp4`} className="btn" style={{ alignSelf: 'flex-start', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 8, padding: '13px 22px', fontSize: 15 }}>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v9M4 7.5 8 11.5 12 7.5M2.5 14h11" /></svg>
-              Download MP4
+              {t('Download MP4')}
             </a>
           ) : (
-            <span className="small" style={{ lineHeight: 1.5 }}>No video file in this setup: nothing renders the MP4 here, so the animation plays in the browser instead.</span>
+            <span className="small" style={{ lineHeight: 1.5 }}>{t('No video file in this setup: nothing renders the MP4 here, so the animation plays in the browser instead.')}</span>
           )}
           {spec && <span className="small">{formatLabel(spec.format || '9:16')}</span>}
-          {p.note && <span className="small">{p.note}</span>}
+          {p.note && <span className="small">{tServer(p.note)}</span>}
           <MusicCredit music={p.music} />
         </div>
       </div>
@@ -398,20 +402,20 @@ function CostPanel({ costs }) {
   const { lines, totals, prices } = costs;
   return (
     <div className="card" style={{ gap: 10 }}>
-      <span style={{ fontWeight: 600 }}>What this video cost in AI services</span>
-      {lines.length === 0 ? <span className="small">Nothing billed yet. Demo output (no API keys) costs nothing.</span> : (
+      <span style={{ fontWeight: 600 }}>{t('What this video cost in AI services')}</span>
+      {lines.length === 0 ? <span className="small">{t('Nothing billed yet. Demo output (no API keys) costs nothing.')}</span> : (
         <table>
-          <thead><tr><th>Step</th><th>Call</th><th>Claude tokens in / out</th><th>Claude</th><th>Voice chars</th><th>Voice</th></tr></thead>
+          <thead><tr><th>{t('Step')}</th><th>{t('Call')}</th><th>{t('Claude tokens in / out')}</th><th>Claude</th><th>{t('Voice chars')}</th><th>{t('Voice')}</th></tr></thead>
           <tbody>
             {lines.map((l, i) => (
               <tr key={i}><td>{l.step}</td><td className="small">{l.label}</td><td className="small">{l.tokensIn ? `${k(l.tokensIn)} / ${k(l.tokensOut)}` : '-'}</td><td>{l.claude ? usd(l.claude) : '-'}</td><td className="small">{l.chars || '-'}</td><td>{l.voice ? usd(l.voice) : '-'}</td></tr>
             ))}
-            {totals.render > 0 && <tr><td>Render</td><td className="small">AWS Lambda</td><td /><td /><td /><td>{usd(totals.render)}</td></tr>}
-            <tr style={{ fontWeight: 700 }}><td>Total</td><td /><td className="small">{k(totals.tokensIn)} / {k(totals.tokensOut)}</td><td>{usd(totals.claude)}</td><td className="small">{totals.chars}</td><td>{usd(totals.voice + totals.render)}</td></tr>
+            {totals.render > 0 && <tr><td>{t('Render')}</td><td className="small">AWS Lambda</td><td /><td /><td /><td>{usd(totals.render)}</td></tr>}
+            <tr style={{ fontWeight: 700 }}><td>{t('Total')}</td><td /><td className="small">{k(totals.tokensIn)} / {k(totals.tokensOut)}</td><td>{usd(totals.claude)}</td><td className="small">{totals.chars}</td><td>{usd(totals.voice + totals.render)}</td></tr>
           </tbody>
         </table>
       )}
-      <span className="tiny">All in: <strong>{usd(totals.all)}</strong>. Prices used: Claude ${prices.input} / ${prices.output} per million tokens in / out, voice ${prices.voicePer1k} per 1,000 characters. Change them in the app settings if your prices or plan change.</span>
+      <span className="tiny">{t('All in: {total}. Prices used: Claude ${input} / ${output} per million tokens in / out, voice ${voice} per 1,000 characters. Change them in the app settings if your prices or plan change.', { total: usd(totals.all), input: prices.input, output: prices.output, voice: prices.voicePer1k })}</span>
     </div>
   );
 }
@@ -420,37 +424,37 @@ function RenderStatus({ render, isAdmin, busy, onRetry }) {
   if (!render) return null;
   if (render.status === 'failed') {
     return isAdmin
-      ? <div className="card draft"><div className="draftbar"><span>The render failed: {render.error}</span><button className="btn sm" disabled={!!busy} onClick={onRetry}>Try again</button></div></div>
-      : <div className="wait">We hit a problem rendering your video. We’re on it, and you’ll find it here as soon as it’s ready.</div>;
+      ? <div className="card draft"><div className="draftbar"><span>{t('The render failed:')} {render.error}</span><button className="btn sm" disabled={!!busy} onClick={onRetry}>{t('Try again')}</button></div></div>
+      : <div className="wait">{t('We hit a problem rendering your video. We’re on it, and you’ll find it here as soon as it’s ready.')}</div>;
   }
   const pct = Math.round((render.progress || 0) * 100);
   return (
     <div className="card" style={{ alignSelf: 'stretch' }}>
-      <span style={{ fontWeight: 600 }}>Rendering your video… {pct}%</span>
+      <span style={{ fontWeight: 600 }}>{t('Rendering your video… {pct}%', { pct })}</span>
       <div className="bar"><div style={{ width: `${Math.max(4, pct)}%`, transition: 'width 0.5s' }} /></div>
-      <span className="small">This usually takes a minute or two. You can leave this page; the video will be here when it’s done.</span>
+      <span className="small">{t('This usually takes a minute or two. You can leave this page; the video will be here when it’s done.')}</span>
     </div>
   );
 }
 
 // Back one step, e.g. to fix the script after approving it. Says what will be set aside before doing it.
 const BACK = {
-  voiceover: { to: 'the script', lose: 'These voiceover takes will be set aside and the voiceover is recorded again after you approve the script, so this uses one change round of the voiceover step.' },
-  frames: { to: 'the voiceover', lose: 'This storyboard will be set aside and designed again after you approve the voiceover.' },
-  animation: { to: 'the frames', lose: 'The animation and any music you picked will be set aside; it is made again from the frames.' },
+  voiceover: { link: 'Back to the script', ask: 'Go back to the script?', lose: 'These voiceover takes will be set aside and the voiceover is recorded again after you approve the script, so this uses one change round of the voiceover step.' },
+  frames: { link: 'Back to the voiceover', ask: 'Go back to the voiceover?', lose: 'This storyboard will be set aside and designed again after you approve the voiceover.' },
+  animation: { link: 'Back to the frames', ask: 'Go back to the frames?', lose: 'The animation and any music you picked will be set aside; it is made again from the frames.' },
 };
 function BackLink({ it, busy, act, rounds, isAdmin }) {
   const b = BACK[it.kind];
   if (!b) return null;
   // Going back to the script costs a voiceover round (or a credit once they're used): say which before confirming.
   const cost = it.kind === 'voiceover' && !isAdmin && rounds
-    ? (rounds.used < rounds.included ? `\n\nThis will be change round ${rounds.used + 1} of ${rounds.included}.` : rounds.credits > 0 ? `\n\nThe included rounds are used, so this costs 1 credit (${rounds.credits} left).` : null)
+    ? (rounds.used < rounds.included ? `\n\n${t('This will be change round {n} of {included}.', { n: rounds.used + 1, included: rounds.included })}` : rounds.credits > 0 ? `\n\n${t('The included rounds are used, so this costs 1 credit ({n} left).', { n: rounds.credits })}` : null)
     : '';
-  if (cost === null) return <span className="tiny">Going back to the script needs a change round: the included rounds and credits are used up.</span>;
+  if (cost === null) return <span className="tiny">{t('Going back to the script needs a change round: the included rounds and credits are used up.')}</span>;
   return (
     <button className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={!!busy}
-      onClick={() => { if (window.confirm(`Go back to ${b.to}?\n\n${b.lose}${cost}`)) act('back', `/videos/${it.video_id}/back`); }}>
-      ← Back to {b.to}
+      onClick={() => { if (window.confirm(`${t(b.ask)}\n\n${t(b.lose)}${cost}`)) act('back', `/videos/${it.video_id}/back`); }}>
+      <span className="backarrow" aria-hidden="true">←</span> {t(b.link)}
     </button>
   );
 }
@@ -459,19 +463,19 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
   const [showOld, setShowOld] = useState(false);
   const p = it.payload;
 
-  if (it.kind === 'system') return <div className="sys">{p.text}</div>;
+  if (it.kind === 'system') return <div className="sys">{tServer(p.text)}</div>;
 
   if (it.kind === 'message') {
     const notes = Object.entries(p.frameNotes || {});
     const fromAdmin = it.author === 'admin';
     return (
       <div className={`bubble ${fromAdmin ? 'admin' : ''}`} dir={dirOf(p.text)}>
-        {p.text}
-        {notes.map(([fid, n]) => <div key={fid} style={{ marginTop: 6 }}><strong>Frame “{fid}”:</strong> {n}</div>)}
-        {p.free && <span className="tag" dir="ltr">Music volume only, no change round used</span>}
+        {tServer(p.text)}
+        {notes.map(([fid, n]) => <div key={fid} style={{ marginTop: 6 }}><strong>{t('Frame “{id}”:', { id: fid })}</strong> {n}</div>)}
+        {p.free && <span className="tag">{t('Music volume only, no change round used')}</span>}
         {p.round && (
-          <span className="tag" dir="ltr">
-            {fromAdmin ? 'Designer revision' : p.extra ? `Extra round · 1 credit` : `Change round ${p.round}`}
+          <span className="tag">
+            {fromAdmin ? t('Designer revision') : p.extra ? t('Extra round · 1 credit') : t('Change round {n}', { n: p.round })}
           </span>
         )}
       </div>
@@ -484,7 +488,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
     return (
       <div className="card old">
         <button className="linkbtn" style={{ alignSelf: 'flex-start' }} onClick={() => setShowOld(!showOld)}>
-          {showOld ? 'Hide' : 'Show'} earlier {it.kind} {isAdmin && !p.published_at ? '(draft, never published)' : ''}
+          {t(showOld ? `Hide earlier ${it.kind}` : `Show earlier ${it.kind}`)} {isAdmin && !p.published_at ? t('(draft, never published)') : ''}
         </button>
         {showOld && <Output it={it} />}
       </div>
@@ -498,7 +502,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
       {(() => {
         const actions = (
           <>
-            {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>Approved ✓</span>}
+            {it.status === 'approved' && <span className="small" style={{ color: 'var(--green)', fontWeight: 600 }}>{t('Approved ✓')}</span>}
             {canAct && !isAdmin && <Approve it={it} busy={busy} act={act} take={take} frameNotes={frameNotes} />}
             {canAct && !isAdmin && <RoundsMeter {...rounds} />}
             {canAct && it.status !== 'approved' && <BackLink it={it} busy={busy} act={act} rounds={rounds} isAdmin={isAdmin} />}
@@ -508,7 +512,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
         // The animation card lays its actions out beside the player; other steps put them below.
         return it.kind === 'animation' ? <Output {...props}>{actions}</Output> : <><Output {...props} />{actions}</>;
       })()}
-      {isLatest && it.status === 'published' && isAdmin && <span className="small">With the customer: waiting for them to approve or ask for changes.</span>}
+      {isLatest && it.status === 'published' && isAdmin && <span className="small">{t('With the customer: waiting for them to approve or ask for changes.')}</span>}
     </div>
   );
 }
@@ -518,7 +522,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
   if (it.kind === 'script') {
     return (
       <>
-        <span style={{ lineHeight: 1.5 }}>{p.reopened ? 'Back to the script: edit it, then approve it again.' : p.notes || 'Here’s the script.'}</span>
+        <span style={{ lineHeight: 1.5 }}>{p.reopened ? t('Back to the script: edit it, then approve it again.') : tServer(p.notes) || t('Here’s the script.')}</span>
         {interactive
           ? <ScriptEditor it={it} act={act} busy={busy} />
           : <div className="script" dir={dirOf(p.text)}>{p.text}</div>}
@@ -530,16 +534,16 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
     return (
       <>
         <span style={{ lineHeight: 1.5 }}>
-          {it.status === 'approved' ? `You picked take ${p.picked + 1}.` : 'Two takes of the voiceover. Listen to both and pick one.'}
+          {it.status === 'approved' ? t('You picked take {n}.', { n: p.picked + 1 }) : t('Two takes of the voiceover. Listen to both and pick one.')}
         </span>
-        {p.notes && it.status !== 'approved' && <span className="note" style={{ fontSize: 14 }}><strong>What changed:</strong> {p.notes}</span>}
-        {p.takes.map((t, i) => (
+        {p.notes && it.status !== 'approved' && <span className="note" style={{ fontSize: 14 }}><strong>{t('What changed:')}</strong> {tServer(p.notes)}</span>}
+        {p.takes.map((tk, i) => (
           (it.status !== 'approved' || i === p.picked) && (
-            <label key={t.url} className={`take ${interactive && picked === i ? 'on' : ''}`} onClick={() => interactive && setTake(i)}>
+            <label key={tk.url} className={`take ${interactive && picked === i ? 'on' : ''}`} onClick={() => interactive && setTake(i)}>
               {interactive && <input type="radio" name={`take-${it.id}`} checked={picked === i} onChange={() => setTake(i)} />}
-              <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>Take {i + 1} · {t.voice}</span>
-              <audio src={t.url} controls preload="metadata" />
-              <span className="small">{fmt(t.duration)}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>{t('Take {n}', { n: i + 1 })} · {tServer(tk.voice)}</span>
+              <audio src={tk.url} controls preload="metadata" />
+              <span className="small">{fmt(tk.duration)}</span>
             </label>
           )
         ))}
@@ -555,7 +559,7 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
         </div>
         <div style={{ flex: 1, minWidth: 260, display: 'flex', flexDirection: 'column', gap: 18 }}>
           <span style={{ lineHeight: 1.5 }}>
-            {it.status === 'approved' ? 'The approved animation.' : 'Here are your approved frames in motion. Watch it with the sound on, then approve it to get the final video file, or describe what to change in the movement.'}
+            {it.status === 'approved' ? t('The approved animation.') : t('Here are your approved frames in motion. Watch it with the sound on, then approve it to get the final video file, or describe what to change in the movement.')}
           </span>
           <MusicChoice p={p} brand={brand} canPick={canPickMusic} busy={busy}
             onPick={(body) => act('music', `/videos/${it.video_id}/music`, body)} />
@@ -571,20 +575,20 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
     return (
       <>
         <span style={{ lineHeight: 1.5 }}>
-          {p.notes ? `${p.notes} ` : ''}Storyboard: {spec.scenes.length} frames timed to the voiceover.{interactive ? ' Click a frame to mark a change.' : ''}
+          {p.notes ? `${tServer(p.notes)} ` : ''}{t('Storyboard: {n} frames timed to the voiceover.', { n: spec.scenes.length })}{interactive ? ` ${t('Click a frame to mark a change.')}` : ''}
         </span>
         <div className="frames" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${landscape(spec) ? 230 : spec.width === spec.height ? 170 : 140}px, 1fr))` }}>
           {spec.scenes.map((sc, i) => (
             <div className="frame" key={sc.id}>
               <SceneThumb spec={spec} scene={sc} noted={interactive && !!frameNotes[sc.id]?.trim()} onClick={() => setOpenFrame?.({ spec, scene: sc, index: i })} />
               <span className="tiny" style={interactive && frameNotes[sc.id]?.trim() ? { color: 'var(--amber)', fontWeight: 600 } : null}>
-                {String(i + 1).padStart(2, '0')} · {interactive && frameNotes[sc.id]?.trim() ? 'change noted' : `${sc.start} to ${sc.end} s`}
+                {String(i + 1).padStart(2, '0')} · {interactive && frameNotes[sc.id]?.trim() ? t('change noted') : t('{from} to {to} s', { from: sc.start, to: sc.end })}
               </span>
             </div>
           ))}
         </div>
         {interactive && noted.map(([sid, n]) => (
-          <div className="note" key={sid}><strong>Your note on frame {sceneLabel(sid)}:</strong> {n}</div>
+          <div className="note" key={sid}><strong>{t('Your note on frame {n}:', { n: sceneLabel(sid) })}</strong> {n}</div>
         ))}
         {interactive && <ProductPicks it={it} interactive={interactive} act={act} busy={busy} />}
       </>
@@ -601,20 +605,20 @@ function ProductPicks({ it, interactive, act, busy }) {
   const set = (i, cutout) => act('product', `/videos/${it.video_id}/products`, { index: i, cutout });
   return (
     <div className="productpicks">
-      <span className="small" style={{ fontWeight: 600 }}>Products from the store{it.payload.productSource === 'demo' ? ' (samples)' : ''}</span>
+      <span className="small" style={{ fontWeight: 600 }}>{t('Products from the store')}{it.payload.productSource === 'demo' ? ` ${t('(samples)')}` : ''}</span>
       <div className="productgrid">
         {products.map((p, i) => (
           <div className="productpick" key={i}>
             <div className={`productthumb ${p.cutout ? 'cut' : ''}`}><img src={fileUrl(p.src)} alt="" /></div>
             <div className="tiny" dir="rtl" style={{ fontWeight: 600, color: 'var(--ink)', lineHeight: 1.3 }}>{p.name}</div>
-            {p.price ? <div className="tiny" dir="ltr">₪{p.price}{p.oldPrice ? <s style={{ marginLeft: 6 }}>₪{p.oldPrice}</s> : null}</div> : null}
+            {p.price ? <div className="tiny" dir="ltr">₪{p.price}{p.oldPrice ? <s style={{ marginInlineStart: 6 }}>₪{p.oldPrice}</s> : null}</div> : null}
             {p.cutoutSrc && p.original ? (
               <div className="seg">
-                <button className={p.cutout ? 'on' : ''} disabled={!interactive || !!busy || p.cutout} onClick={() => set(i, true)}>Cut-out</button>
-                <button className={!p.cutout ? 'on' : ''} disabled={!interactive || !!busy || !p.cutout} onClick={() => set(i, false)}>Original photo</button>
+                <button className={p.cutout ? 'on' : ''} disabled={!interactive || !!busy || p.cutout} onClick={() => set(i, true)}>{t('Cut-out')}</button>
+                <button className={!p.cutout ? 'on' : ''} disabled={!interactive || !!busy || !p.cutout} onClick={() => set(i, false)}>{t('Original photo')}</button>
               </div>
             ) : (
-              <span className="tiny">{p.cutout ? 'Already cut out on the site' : 'Original photo (no cut-out)'}</span>
+              <span className="tiny">{p.cutout ? t('Already cut out on the site') : t('Original photo (no cut-out)')}</span>
             )}
           </div>
         ))}
@@ -648,7 +652,7 @@ function PreviewPlayer({ spec, ...rest }) {
       {!ready && (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, background: 'rgba(20,21,26,0.55)', color: '#fff', fontSize: 15, fontWeight: 600 }}>
           <span className="dots"><span style={{ background: '#fff' }} /><span style={{ background: '#fff' }} /><span style={{ background: '#fff' }} /></span>
-          Loading the sound…
+          {t('Loading the sound…')}
         </div>
       )}
     </div>
@@ -672,22 +676,22 @@ function FrameModal({ open, editable, note, onSave, onClose }) {
       <div className="modal-box" onClick={(e) => e.stopPropagation()}>
         <div className="big" style={{ aspectRatio: ratio(spec), ...(landscape(spec) ? { height: 'auto', width: 'min(60vw, 720px)' } : {}) }}><SceneThumb spec={spec} scene={scene} big /></div>
         <div className="modal-side">
-          <span className="display" style={{ fontSize: 20 }}>Frame {String(index + 1).padStart(2, '0')}</span>
-          <span className="small">{scene.start} to {scene.end} s</span>
+          <span className="display" style={{ fontSize: 20 }}>{t('Frame {n}', { n: String(index + 1).padStart(2, '0') })}</span>
+          <span className="small">{t('{from} to {to} s', { from: scene.start, to: scene.end })}</span>
           {lines && <div className="script" dir={dirOf(lines)} style={{ fontSize: 15 }}>{lines}</div>}
           {editable && (
             <>
-              <label className="field">What should change in this frame?
-                <textarea rows={4} dir="auto" value={val} onChange={(e) => setVal(e.target.value)} placeholder="For example: make the 75% bigger and add “up to” above it" />
+              <label className="field">{t('What should change in this frame?')}
+                <textarea rows={4} dir="auto" value={val} onChange={(e) => setVal(e.target.value)} placeholder={t('For example: make the 75% bigger and add “up to” above it')} />
               </label>
               <div className="actions">
-                <button className="btn" onClick={() => onSave(val)}>Save note</button>
-                {note && <button className="btn ghost" onClick={() => onSave('')}>Remove note</button>}
+                <button className="btn" onClick={() => onSave(val)}>{t('Save note')}</button>
+                {note && <button className="btn ghost" onClick={() => onSave('')}>{t('Remove note')}</button>}
               </div>
-              <span className="tiny">Notes on several frames go out together as one round when you press Send changes.</span>
+              <span className="tiny">{t('Notes on several frames go out together as one round when you press Send changes.')}</span>
             </>
           )}
-          <button className="linkbtn" style={{ marginTop: 'auto', alignSelf: 'flex-start' }} onClick={onClose}>Close</button>
+          <button className="linkbtn" style={{ marginTop: 'auto', alignSelf: 'flex-start' }} onClick={onClose}>{t('Close')}</button>
         </div>
       </div>
     </div>
@@ -705,8 +709,8 @@ function RoundsMeter({ used, included, credits }) {
       </span>
       <span>
         {left > 0
-          ? <>Changes for this step: <strong>{used} of {included}</strong> included rounds used</>
-          : <>Included rounds used. Another change uses <strong>1 credit</strong> ({credits} left)</>}
+          ? t('Changes for this step: {used} of {included} included rounds used', { used, included })
+          : t('Included rounds used. Another change uses 1 credit ({n} left)', { n: credits })}
       </span>
     </div>
   );
@@ -716,16 +720,16 @@ function Approve({ it, busy, act, take, frameNotes }) {
   const vid = it.video_id;
   const notes = Object.values(frameNotes).filter((v) => v.trim()).length;
   if (it.kind === 'script') return null; // the script editor has its own approve button
-  if (it.kind === 'voiceover') return <div className="actions"><button className="btn" disabled={!!busy || take === null} onClick={() => act('approve', `/videos/${vid}/approve`, { take })}>{take === null ? 'Pick a take to approve' : `Approve take ${take + 1}`}</button><span className="small">or ask for changes below</span></div>;
+  if (it.kind === 'voiceover') return <div className="actions"><button className="btn" disabled={!!busy || take === null} onClick={() => act('approve', `/videos/${vid}/approve`, { take })}>{take === null ? t('Pick a take to approve') : t('Approve take {n}', { n: take + 1 })}</button><span className="small">{t('or ask for changes below')}</span></div>;
   if (it.kind === 'frames') {
     return (
       <div className="actions">
-        {notes > 0 && <button className="btn ghost" disabled={!!busy} onClick={() => document.querySelector('.composer .send')?.click()}>Send changes ({notes})</button>}
-        <button className="btn" disabled={!!busy || notes > 0} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve frames</button>
+        {notes > 0 && <button className="btn ghost" disabled={!!busy} onClick={() => document.querySelector('.composer .send')?.click()}>{t('Send changes ({n})', { n: notes })}</button>}
+        <button className="btn" disabled={!!busy || notes > 0} onClick={() => act('approve', `/videos/${vid}/approve`)}>{t('Approve frames')}</button>
       </div>
     );
   }
-  if (it.kind === 'animation') return <div className="actions"><button className="btn" disabled={!!busy} onClick={() => act('approve', `/videos/${vid}/approve`)}>Approve and render</button><span className="small">or describe a change in the motion below</span></div>;
+  if (it.kind === 'animation') return <div className="actions"><button className="btn" disabled={!!busy} onClick={() => act('approve', `/videos/${vid}/approve`)}>{t('Approve and render')}</button><span className="small">{t('or describe a change in the motion below')}</span></div>;
   return null;
 }
 
@@ -757,9 +761,9 @@ function ScriptEditor({ it, act, busy }) {
         {numbers}
         {picker}
         <div className="actions">
-          <button className="btn" disabled={!!busy} onClick={approve}>Approve script</button>
-          <button className="btn ghost" disabled={!!busy} onClick={() => setEdit(true)}>Edit the text</button>
-          <span className="small">or ask for a change below</span>
+          <button className="btn" disabled={!!busy} onClick={approve}>{t('Approve script')}</button>
+          <button className="btn ghost" disabled={!!busy} onClick={() => setEdit(true)}>{t('Edit the text')}</button>
+          <span className="small">{t('or ask for a change below')}</span>
         </div>
       </>
     );
@@ -769,11 +773,11 @@ function ScriptEditor({ it, act, busy }) {
       <NikudTextarea videoId={vid} value={val} onChange={setVal} onReading={setReading} autoFocus />
       {numbers}
       {picker}
-      <span className="tiny">Editing is free. Select a word to add niqqud (vowel points) so the voice pronounces it right. Niqqud is only used by the voice; it won't show in the video.</span>
+      <span className="tiny">{t('Editing is free. Select a word to add niqqud (vowel points) so the voice pronounces it right. Niqqud is only used by the voice; it won’t show in the video.')}</span>
       <div className="actions">
-        <button className="btn" disabled={!!busy || !val.trim()} onClick={saveAndApprove}>{changed ? 'Save and approve' : 'Approve script'}</button>
-        <button className="btn ghost" disabled={!!busy || !changed} onClick={async () => { if (await save()) setEdit(false); }}>Save, approve later</button>
-        <button className="btn ghost" disabled={!!busy} onClick={() => { setVal(p.text); setSay(p.say || []); setEdit(false); }}>Cancel</button>
+        <button className="btn" disabled={!!busy || !val.trim()} onClick={saveAndApprove}>{changed ? t('Save and approve') : t('Approve script')}</button>
+        <button className="btn ghost" disabled={!!busy || !changed} onClick={async () => { if (await save()) setEdit(false); }}>{t('Save, approve later')}</button>
+        <button className="btn ghost" disabled={!!busy} onClick={() => { setVal(p.text); setSay(p.say || []); setEdit(false); }}>{t('Cancel')}</button>
       </div>
     </>
   );
@@ -796,26 +800,26 @@ function NumberReadings({ videoId, text, say, onSet, disabled }) {
   };
   return (
     <div className="numreads">
-      <span className="small" style={{ fontWeight: 600 }}>How the voice reads the numbers</span>
+      <span className="small" style={{ fontWeight: 600 }}>{t('How the voice reads the numbers')}</span>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {tokens.map((t) => {
-          const r = say.find((x) => x.text === t);
+        {tokens.map((tok) => {
+          const r = say.find((x) => x.text === tok);
           return (
-            <button key={t} className={`numchip ${r ? 'set' : ''}`} disabled={disabled} onClick={() => choose(t)}>
-              <span dir="ltr" style={{ fontWeight: 700 }}>{t}</span>
-              <span dir="rtl">{r ? r.say : 'choose a reading'}</span>
+            <button key={tok} className={`numchip ${r ? 'set' : ''}`} disabled={disabled} onClick={() => choose(tok)}>
+              <span dir="ltr" style={{ fontWeight: 700 }}>{tok}</span>
+              <span dir={r ? 'rtl' : undefined}>{r ? r.say : t('choose a reading')}</span>
             </button>
           );
         })}
       </div>
       {open && (
         <div className="numopts">
-          {open.loading && <span className="tiny">Reading the sentence…</span>}
-          {open.error && <span className="tiny" style={{ color: 'var(--red)' }}>{open.error}</span>}
+          {open.loading && <span className="tiny">{t('Reading the sentence…')}</span>}
+          {open.error && <span className="tiny" style={{ color: 'var(--red)' }}>{tServer(open.error)}</span>}
           {open.options?.map((o, i) => (
             <button key={i} onClick={() => { onSet(open.token, o.nikud); setOpen(null); }} dir="rtl"><span className="nikudopt">{o.nikud}</span> <span className="tiny">{o.hint}</span></button>
           ))}
-          {say.some((x) => x.text === open.token) && <button onClick={() => { onSet(open.token, null); setOpen(null); }}>Let the voice decide</button>}
+          {say.some((x) => x.text === open.token) && <button onClick={() => { onSet(open.token, null); setOpen(null); }}>{t('Let the voice decide')}</button>}
         </div>
       )}
     </div>
@@ -854,20 +858,20 @@ function VoicePicker({ videoId, value, onChange }) {
   };
   return (
     <div className="voicepick">
-      <span className="small" style={{ fontWeight: 600 }}>Voice for the voiceover</span>
+      <span className="small" style={{ fontWeight: 600 }}>{t('Voice for the voiceover')}</span>
       <div className="voicegrid">
         {voices.map((v) => (
           <div key={v.id} className={`voiceopt ${value === v.id ? 'on' : ''}`} onClick={() => onChange(v.id)}>
-            <button className="playbtn" disabled={loading === v.id} title="Hear a sample" onClick={(e) => { e.stopPropagation(); play(v); }}>{loading === v.id ? '…' : playing === v.id ? '■' : '▶'}</button>
+            <button className="playbtn" disabled={loading === v.id} title={t('Hear a sample')} onClick={(e) => { e.stopPropagation(); play(v); }}>{loading === v.id ? '…' : playing === v.id ? '■' : '▶'}</button>
             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-              <strong style={{ fontSize: 14 }}>{v.name}</strong>
-              <span className="tiny" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{(v.labels || []).map((l) => String(l).replace(/_/g, ' ')).join(' · ') || (v.preview ? 'Sample' : 'Hear it read your script')}</span>
+              <strong style={{ fontSize: 14 }}>{/^Voice \d+$/.test(v.name) ? t('Voice {n}', { n: v.name.split(' ')[1] }) : v.name}</strong>
+              <span className="tiny" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{(v.labels || []).map((l) => String(l).replace(/_/g, ' ')).join(' · ') || (v.preview ? t('Sample') : t('Hear it read your script'))}</span>
             </span>
           </div>
         ))}
       </div>
-      {err && <span className="tiny" style={{ color: 'var(--red)' }}>{err}</span>}
-      <span className="tiny">Press ▶ to hear each voice. Your script is recorded in the voice you pick.</span>
+      {err && <span className="tiny" style={{ color: 'var(--red)' }}>{tServer(err)}</span>}
+      <span className="tiny">{t('Press ▶ to hear each voice. Your script is recorded in the voice you pick.')}</span>
     </div>
   );
 }
@@ -916,15 +920,15 @@ function NikudTextarea({ videoId, value, onChange, onReading, autoFocus }) {
       {menu && (
         <div className="nikudmenu" style={{ left: Math.max(0, menu.x - 90), top: menu.y }} onMouseDown={(e) => e.preventDefault()}>
           <div className="nikudword" dir="rtl">{menu.word}</div>
-          {!menu.options && !menu.loading && <button onClick={suggest}>{isNumber ? 'How should the voice read it?' : 'Add niqqud'}</button>}
-          {menu.loading && <span className="tiny">Reading the sentence…</span>}
-          {menu.error && <span className="tiny" style={{ color: 'var(--red)' }}>{menu.error}</span>}
-          {menu.options?.length === 0 && <span className="tiny">No reading found.</span>}
+          {!menu.options && !menu.loading && <button onClick={suggest}>{isNumber ? t('How should the voice read it?') : t('Add niqqud')}</button>}
+          {menu.loading && <span className="tiny">{t('Reading the sentence…')}</span>}
+          {menu.error && <span className="tiny" style={{ color: 'var(--red)' }}>{tServer(menu.error)}</span>}
+          {menu.options?.length === 0 && <span className="tiny">{t('No reading found.')}</span>}
           {menu.options?.map((o, i) => (
             <button key={i} onClick={() => put(o.nikud)} dir="rtl"><span className="nikudopt">{o.nikud}</span> <span className="tiny">{o.hint}</span></button>
           ))}
-          {hasNikud && <button onClick={() => put(menu.word.replace(NIKUD_RE, ''))}>Remove niqqud</button>}
-          <button className="tiny" onClick={() => setMenu(null)}>Close</button>
+          {hasNikud && <button onClick={() => put(menu.word.replace(NIKUD_RE, ''))}>{t('Remove niqqud')}</button>}
+          <button className="tiny" onClick={() => setMenu(null)}>{t('Close')}</button>
         </div>
       )}
     </div>
@@ -938,24 +942,24 @@ function DraftBar({ it, busy, act }) {
   return (
     <>
       <div className="draftbar">
-        <span>Draft · only you can see this{p.mock ? ' · mock output (no API key)' : ''}{p.usage ? ` · ${p.usage.input_tokens + p.usage.output_tokens} tokens` : ''}</span>
+        <span>{t('Draft · only you can see this')}{p.mock ? ` · ${t('mock output (no API key)')}` : ''}{p.usage ? ` · ${t('{n} tokens', { n: p.usage.input_tokens + p.usage.output_tokens })}` : ''}</span>
         <span className="actions">
           {(it.kind === 'script' || it.kind === 'voiceover') && (
-            <button className="btn ghost sm" disabled={!!busy} onClick={() => setEdit(!edit)}>{edit ? 'Cancel' : it.kind === 'script' ? 'Edit text' : 'Fix the voice text'}</button>
+            <button className="btn ghost sm" disabled={!!busy} onClick={() => setEdit(!edit)}>{edit ? t('Cancel') : it.kind === 'script' ? t('Edit text') : t('Fix the voice text')}</button>
           )}
-          <button className="btn sm" disabled={!!busy || edit} onClick={() => act('publish', `/items/${it.id}/publish`)}>Publish to customer</button>
+          <button className="btn sm" disabled={!!busy || edit} onClick={() => act('publish', `/items/${it.id}/publish`)}>{t('Publish to customer')}</button>
         </span>
       </div>
-      {p.admin_note && <span className="small">Regenerated with: “{p.admin_note}”</span>}
-      {p.feedback && it.kind === 'voiceover' && <span className="small">Customer asked: “{p.feedback}”</span>}
+      {p.admin_note && <span className="small">{t('Regenerated with: “{note}”', { note: p.admin_note })}</span>}
+      {p.feedback && it.kind === 'voiceover' && <span className="small">{t('Customer asked: “{note}”', { note: p.feedback })}</span>}
       {edit && (
         <>
           <NikudTextarea videoId={it.video_id} value={val} onChange={setVal} />
           <div className="actions">
             {it.kind === 'script'
-              ? <button className="btn sm" disabled={!!busy} onClick={() => act('publish', `/items/${it.id}/publish`, { payload: { text: val } })}>Publish edited script</button>
-              : <button className="btn sm" disabled={!!busy} onClick={() => act('regen', `/items/${it.id}/regenerate`, { instruction: 'Voice text edited by the designer', text: val })}>Generate new takes from this text</button>}
-            <span className="tiny">{it.kind === 'voiceover' ? 'Use this for pronunciation fixes, e.g. add niqqud to a word.' : ''}</span>
+              ? <button className="btn sm" disabled={!!busy} onClick={() => act('publish', `/items/${it.id}/publish`, { payload: { text: val } })}>{t('Publish edited script')}</button>
+              : <button className="btn sm" disabled={!!busy} onClick={() => act('regen', `/items/${it.id}/regenerate`, { instruction: 'Voice text edited by the designer', text: val })}>{t('Generate new takes from this text')}</button>}
+            <span className="tiny">{it.kind === 'voiceover' ? t('Use this for pronunciation fixes, e.g. add niqqud to a word.') : ''}</span>
           </div>
         </>
       )}
@@ -968,10 +972,10 @@ function Deliver({ busy, onDeliver }) {
   const [note, setNote] = useState('');
   return (
     <div className="card draft">
-      <div className="draftbar"><span>Animation stage · deliver when the render is ready</span></div>
-      <label className="field">Link to the final video (MP4 or a share link)<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" /></label>
-      <label className="field">Note for the customer (optional)<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={!!busy || !url} onClick={() => onDeliver(url, note)}>Deliver to customer</button>
+      <div className="draftbar"><span>{t('Animation stage · deliver when the render is ready')}</span></div>
+      <label className="field">{t('Link to the final video (MP4 or a share link)')}<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" /></label>
+      <label className="field">{t('Note for the customer (optional)')}<input value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={!!busy || !url} onClick={() => onDeliver(url, note)}>{t('Deliver to customer')}</button>
     </div>
   );
 }
@@ -986,36 +990,35 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
   const full = !isAdmin && me.brand && me.brand.used >= me.brand.plan_videos;
   return (
     <div className="page" style={{ maxWidth: 760 }}>
-      <h1 className="display" style={{ margin: 0, fontSize: 28 }}>New video</h1>
+      <h1 className="display" style={{ margin: 0, fontSize: 28 }}>{t('New video')}</h1>
       <p className="small" style={{ margin: 0, lineHeight: 1.6 }}>
-        Paste your script, or describe the video you need. We’ll write the script in your brand’s voice, then record the voiceover,
-        design the frames and animate it, with your approval at every step.
+        {t('Paste your script, or describe the video you need. We’ll write the script in your brand’s voice, then record the voiceover, design the frames and animate it, with your approval at every step.')}
       </p>
       {isAdmin && (
-        <label className="field">Brand
+        <label className="field">{t('Brand')}
           <select value={brandId} onChange={(e) => setBrandId(e.target.value)}>
-            <option value="">Choose a brand</option>
+            <option value="">{t('Choose a brand')}</option>
             {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </label>
       )}
-      <div className="field">Video size
+      <div className="field">{t('Video size')}
         <div className="sizes">
           {Object.entries(getConfig().formats || {}).map(([key, f]) => (
             <button key={key} type="button" className={`size ${format === key ? 'on' : ''}`} onClick={() => setFormat(key)}>
               <span className="shape"><span style={{ aspectRatio: `${f.width} / ${f.height}`, ...(f.width >= f.height ? { width: 44 } : { height: 44 }) }} /></span>
-              <strong>{f.label} {key}</strong>
-              <span className="tiny">{f.use}</span>
+              <strong>{t(f.label)} {key}</strong>
+              <span className="tiny">{t(f.use)}</span>
             </button>
           ))}
         </div>
       </div>
-      <label className="field">Video name (optional)<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Site manager course" /></label>
-      <label className="field">Script or brief
+      <label className="field">{t('Video name (optional)')}<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Site manager course')} /></label>
+      <label className="field">{t('Script or brief')}
         <textarea rows={7} dir="auto" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="קורס מנהל עבודה במכללת אורנ'ס. 3 שנים בשלד אצל קבלן רשום? …" />
       </label>
-      {full && <div className="err">All {me.brand.plan_videos} videos in this month’s plan are used.</div>}
-      {error && <div className="err">{error}</div>}
+      {full && <div className="err">{t('All {n} videos in this month’s plan are used.', { n: me.brand.plan_videos })}</div>}
+      {error && <div className="err">{tServer(error)}</div>}
       <button
         className="btn dark" style={{ alignSelf: 'flex-start' }} disabled={busy || !brief.trim() || full || (isAdmin && !brandId)}
         onClick={async () => {
@@ -1023,7 +1026,7 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
           try { onCreated(await api('/videos', { method: 'POST', body: { brief, title, brand_id: brandId, format } })); }
           catch (e) { setError(e.message); setBusy(false); }
         }}
-      >{busy ? 'Writing the script…' : 'Start the video'}</button>
+      >{busy ? t('Writing the script…') : t('Start the video')}</button>
     </div>
   );
 }
