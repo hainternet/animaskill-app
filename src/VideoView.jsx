@@ -647,7 +647,9 @@ function PreviewPlayer({ spec, ...rest }) {
     return () => { live = false; jobs.forEach((j) => j.free()); };
   }, [spec.voice, spec.music]);
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+    // dir="ltr": the Remotion player places itself from the left edge, so in the Hebrew (RTL) page it would
+    // land outside its box. The video itself sets its own text direction.
+    <div dir="ltr" style={{ position: 'relative', width: '100%', height: '100%' }}>
       {ready
         ? <Player {...playerProps(spec)} controls {...rest} style={{ width: '100%', height: '100%' }} />
         : <Thumbnail {...playerProps(spec)} frameToDisplay={rest.initialFrame || 0} style={{ width: '100%', height: '100%' }} />}
@@ -663,7 +665,7 @@ function PreviewPlayer({ spec, ...rest }) {
 
 function SceneThumb({ spec, scene, noted, onClick, big }) {
   return (
-    <div className={`thumb ${noted ? 'noted' : ''}`} onClick={onClick} style={{ aspectRatio: ratio(spec), ...(big ? { height: '100%', cursor: 'default' } : {}) }}>
+    <div dir="ltr" className={`thumb ${noted ? 'noted' : ''}`} onClick={onClick} style={{ aspectRatio: ratio(spec), ...(big ? { height: '100%', cursor: 'default' } : {}) }}>
       <Thumbnail {...playerProps(spec)} frameToDisplay={stillFrame(spec, scene)} style={{ width: '100%', height: '100%' }} />
     </div>
   );
