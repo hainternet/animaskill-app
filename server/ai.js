@@ -1,3 +1,4 @@
+import { listVoices } from './voices.js';
 // Calls to Claude (script and frames) and ElevenLabs (voiceover).
 // Each falls back to canned output when its API key is missing, so the whole flow runs locally.
 
@@ -171,6 +172,11 @@ JSON shape: {"voice": "...", "settings": {...}, "script": null | "...", "notes":
 // settings: ElevenLabs voice settings from a change request ({ speed, stability, style }).
 export async function voiceTakes(env, db, brand, videoId, text, settings = {}) {
   const takes = [];
+  // The picked voice's name, so each take says which voice it is.
+  let voiceName = brand.voice_name || '';
+  if (!voiceName && brand.voice_id) {
+    try { voiceName = (await listVoices(env, brand)).find((v) => v.id === brand.voice_id)?.name || ''; } catch { /* keep empty */ }
+  }
   // Start from the voice's own default settings and change only what the note asked for.
   let voiceSettings = null;
   if (Object.keys(settings).length && env.ELEVENLABS_API_KEY && brand.voice_id) {
@@ -202,7 +208,7 @@ export async function voiceTakes(env, db, brand, videoId, text, settings = {}) {
     const bytes = Uint8Array.from(atob(data.audio_base64), (c) => c.charCodeAt(0));
     const url = await db.putAudio(`${videoId}/take-${Date.now()}-${i + 1}.mp3`, bytes, 'audio/mpeg');
     const words = wordsFromAlignment(data.alignment || data.normalized_alignment);
-    takes.push({ url, duration: words.length ? words[words.length - 1].end : 0, words, voice: brand.voice_name || 'Brand voice', chars: text.length });
+    takes.push({ url, duration: words.length ? words[words.length - 1].end : 0, words, voice: voiceName || 'Brand voice', chars: text.length });
   }
   return takes;
 }

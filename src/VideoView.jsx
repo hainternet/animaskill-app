@@ -5,7 +5,7 @@ import { Thumbnail, Player } from '@remotion/player';
 import { prefetch } from 'remotion';
 import confetti from 'canvas-confetti';
 import { Video } from '../video/Video.jsx';
-import { t, tServer, getLang } from './i18n.js';
+import { t, tServer, getLang, brandLabel } from './i18n.js';
 
 const STAGES = ['script', 'voiceover', 'frames', 'animation'];
 // Shape helpers for the chosen video size.
@@ -122,8 +122,8 @@ export default function VideoView({ id, isAdmin, onChange }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {isAdmin && <div className="brandtile" style={{ padding: 0, background: 'none' }}><BrandMark brand={brand} size={32} /></div>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span className="display" style={{ fontSize: 20 }}>{video.title}</span>
-            <span className="small">{isAdmin ? `${brand.name} · ` : ''}{formatLabel(video.format)}</span>
+            <span className="display" dir="auto" style={{ fontSize: 20 }}>{video.title}</span>
+            <span className="small">{isAdmin ? `${brandLabel(brand)} · ` : ''}{formatLabel(video.format)}</span>
           </div>
         </div>
         {isAdmin && data.costs && (
@@ -508,7 +508,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
             {canAct && it.status !== 'approved' && <BackLink it={it} busy={busy} act={act} rounds={rounds} isAdmin={isAdmin} />}
           </>
         );
-        const props = { it, interactive: canAct, take, setTake, frameNotes, setOpenFrame, brand, act, busy, canPickMusic: (canAct || isAdmin) && it.status !== 'approved' && isLatest };
+        const props = { it, isAdmin, interactive: canAct, take, setTake, frameNotes, setOpenFrame, brand, act, busy, canPickMusic: (canAct || isAdmin) && it.status !== 'approved' && isLatest };
         // The animation card lays its actions out beside the player; other steps put them below.
         return it.kind === 'animation' ? <Output {...props}>{actions}</Output> : <><Output {...props} />{actions}</>;
       })()}
@@ -517,7 +517,7 @@ function Item({ it, isAdmin, isLatest, canAct, busy, act, take, setTake, frameNo
   );
 }
 
-function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame, brand, act, busy, canPickMusic, children }) {
+function Output({ it, isAdmin, interactive, take, setTake, frameNotes = {}, setOpenFrame, brand, act, busy, canPickMusic, children }) {
   const p = it.payload;
   if (it.kind === 'script') {
     return (
@@ -574,8 +574,10 @@ function Output({ it, interactive, take, setTake, frameNotes = {}, setOpenFrame,
     const sceneLabel = (id) => String(spec.scenes.findIndex((x) => x.id === id) + 1).padStart(2, '0');
     return (
       <>
-        <span style={{ lineHeight: 1.5 }}>
-          {p.notes ? `${tServer(p.notes)} ` : ''}{t('Storyboard: {n} frames timed to the voiceover.', { n: spec.scenes.length })}{interactive ? ` ${t('Click a frame to mark a change.')}` : ''}
+        {p.notes && <span className="itemnote">{tServer(p.notes)}</span>}
+        {isAdmin && p.products_problem && <span className="tiny">{t('Products (only you see this):')} {p.products_problem}</span>}
+        <span className="small" style={{ color: 'var(--ink2)' }}>
+          {t('Storyboard: {n} frames timed to the voiceover.', { n: spec.scenes.length })}{interactive ? ` ${t('Click a frame to mark a change.')}` : ''}
         </span>
         <div className="frames" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${landscape(spec) ? 230 : spec.width === spec.height ? 170 : 140}px, 1fr))` }}>
           {spec.scenes.map((sc, i) => (
@@ -988,6 +990,9 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const full = !isAdmin && me.brand && me.brand.used >= me.brand.plan_videos;
+  const brand = isAdmin ? brands.find((b) => b.id === brandId) : me.brand;
+  const example = brand?.example_brief || t('For example: a 20-second video about our new offer, with the dates and a link …');
+  const missing = !brief.trim() ? t('Write a script or a short description to start.') : isAdmin && !brandId ? t('Choose a brand to start.') : '';
   return (
     <div className="page" style={{ maxWidth: 760 }}>
       <h1 className="display" style={{ margin: 0, fontSize: 28 }}>{t('New video')}</h1>
@@ -998,7 +1003,7 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
         <label className="field">{t('Brand')}
           <select value={brandId} onChange={(e) => setBrandId(e.target.value)}>
             <option value="">{t('Choose a brand')}</option>
-            {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {brands.map((b) => <option key={b.id} value={b.id}>{brandLabel(b)}</option>)}
           </select>
         </label>
       )}
@@ -1013,20 +1018,23 @@ export function NewVideo({ isAdmin, brands, me, onCreated }) {
           ))}
         </div>
       </div>
-      <label className="field">{t('Video name (optional)')}<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Site manager course')} /></label>
+      <label className="field">{t('Video name (optional)')}<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. End of season sale')} dir="auto" /></label>
       <label className="field">{t('Script or brief')}
-        <textarea rows={7} dir="auto" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder="קורס מנהל עבודה במכללת אורנ'ס. 3 שנים בשלד אצל קבלן רשום? …" />
+        <textarea rows={7} dir="auto" value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={example} />
       </label>
       {full && <div className="err">{t('All {n} videos in this month’s plan are used.', { n: me.brand.plan_videos })}</div>}
       {error && <div className="err">{tServer(error)}</div>}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
       <button
-        className="btn dark" style={{ alignSelf: 'flex-start' }} disabled={busy || !brief.trim() || full || (isAdmin && !brandId)}
+        className="btn dark" disabled={busy || !!missing || full}
         onClick={async () => {
           setBusy(true); setError('');
           try { onCreated(await api('/videos', { method: 'POST', body: { brief, title, brand_id: brandId, format } })); }
           catch (e) { setError(e.message); setBusy(false); }
         }}
       >{busy ? t('Writing the script…') : t('Start the video')}</button>
+      {missing && !busy && !full && <span className="small">{missing}</span>}
+      </div>
     </div>
   );
 }

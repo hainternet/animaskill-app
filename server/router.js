@@ -238,7 +238,15 @@ async function route(request, env) {
         nextPayload = { ...(await designFrames(env, brand, { script, words: take.words, voice: take.url, voiceEnd, format: formatOf(video.format), products, productSource })), script, words: take.words, voice: take.url, voiceEnd, products, productSource };
         if (pull.problem) {
           console.warn('products:', pull.problem);
-          nextPayload.notes = `${nextPayload.notes || ''}\n\nProducts: ${pull.problem}.${productSource === 'demo' ? ' Sample products were used instead.' : ''}`.trim();
+          // Customers get a plain sentence; the technical reason stays in the log and on the admin's view.
+          nextPayload.products_problem = pull.problem;
+          const he = env.UI_LANG === 'he';
+          const msg = productSource === 'demo'
+            ? (he ? 'הפעם לא הצלחנו לקרוא מוצרים מהאתר שלכם, ולכן בפריימים יש מוצרים לדוגמה. בקשו תיקון למטה כדי לנסות שוב.'
+                  : 'We couldn’t read products from your website this time, so these frames show sample products. Ask for a change below to try again.')
+            : (he ? 'הפעם לא הצלחנו לקרוא מוצרים מהאתר שלכם. בקשו תיקון למטה כדי לנסות שוב.'
+                  : 'We couldn’t read products from your website this time. Ask for a change below to try again.');
+          nextPayload.notes = `${nextPayload.notes || ''}\n\n${msg}`.trim();
         }
       }
       if (stage === 'frames') nextPayload = { spec: payload.spec, script: payload.script, words: payload.words, voice: payload.voice, voiceEnd: payload.voiceEnd, products: payload.products, productSource: payload.productSource };
@@ -374,7 +382,7 @@ async function route(request, env) {
       const v = await db.get('videos', { id: it.video_id });
       if (!v) continue;
       const b = await db.get('brands', { id: v.brand_id });
-      out.push({ item_id: it.id, kind: it.kind, created_at: it.created_at, video: { id: v.id, title: v.title }, brand: { id: b.id, name: b.name } });
+      out.push({ item_id: it.id, kind: it.kind, created_at: it.created_at, video: { id: v.id, title: v.title }, brand: { id: b.id, name: b.name, name_he: b.name_he || '' } });
     }
     return json(out);
   }
@@ -441,7 +449,7 @@ async function route(request, env) {
   }
   if (path === '/admin/costs' && method === 'GET') {
     const videos = await db.select('videos', {}, { order: 'created_at', desc: true });
-    const brands = Object.fromEntries((await db.select('brands')).map((b) => [b.id, b.name]));
+    const brands = Object.fromEntries((await db.select('brands')).map((b) => [b.id, (env.UI_LANG === 'he' && b.name_he) || b.name]));
     const rows = [];
     for (const v of videos) {
       const items = await db.select('items', { video_id: v.id }, { order: 'created_at' });
@@ -472,7 +480,7 @@ const outputPayload = (brand, payload) => (brand.review_required ? payload : { .
 
 let costEnv = {}; // prices for cost figures (set per request)
 
-const BRAND_FIELDS = ['name', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume', 'pack', 'site_url', 'voice_options'];
+const BRAND_FIELDS = ['name', 'name_he', 'example_brief', 'initial', 'color', 'accent', 'skill_md', 'voice_id', 'plan_videos', 'included_rounds', 'credits', 'review_required', 'tokens', 'logo_url', 'music', 'music_volume', 'pack', 'site_url', 'voice_options'];
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
 
 // ---- helpers ----
@@ -571,7 +579,7 @@ async function brandSummary(db, brand) {
   const videos = await db.select('videos', { brand_id: brand.id });
   const used = videos.filter((v) => v.created_at >= monthStart()).length;
   return {
-    id: brand.id, name: brand.name, initial: brand.initial, color: brand.color, accent: brand.accent,
+    id: brand.id, name: brand.name, name_he: brand.name_he || '', example_brief: brand.example_brief || '', initial: brand.initial, color: brand.color, accent: brand.accent,
     plan_videos: brand.plan_videos, included_rounds: brand.included_rounds, credits: brand.credits, used,
     music: (brand.music || []).map(({ id, name, url }) => ({ id, name, url })),
   };
@@ -610,6 +618,6 @@ async function videoDetail(db, videoId, isAdmin) {
 }
 
 function stripInternal(p) {
-  const { usage, admin_note, mock, ...rest } = p || {};
+  const { usage, admin_note, mock, products_problem, ...rest } = p || {};
   return rest;
 }

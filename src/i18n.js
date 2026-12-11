@@ -65,3 +65,6 @@ export function tServer(text) {
 }
 
 if (typeof window !== 'undefined') window.__i18nMissing = missing;
+
+// A brand's name in the interface language (the Hebrew name when there is one).
+export const brandLabel = (b) => (b ? (lang === 'he' && b.name_he) || b.name : '');

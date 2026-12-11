@@ -152,3 +152,39 @@ html[lang=he] .display { font-family: 'Noto Sans Hebrew', sans-serif; font-weigh
 .langswitch { font-size: 13px; }
 .backarrow { display: inline-block; }
 [dir=rtl] .backarrow { transform: scaleX(-1); }
+
+/* Claude's note above the storyboard, kept apart from the frame count */
+.itemnote { line-height: 1.6; white-space: pre-wrap; }
+
+/* Hebrew headings: Rubik (the body stays Noto Sans Hebrew) */
+html[lang=he] .display, html[lang=he] .logo { font-family: 'Rubik', 'Noto Sans Hebrew', sans-serif; font-weight: 700; }
+
+/* Phone menu: hidden on wide screens */
+.mobilebar, .scrim { display: none; }
+.menubtn { all: unset; cursor: pointer; width: 40px; height: 40px; display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; border-radius: 10px; }
+.menubtn span { display: block; width: 20px; height: 2px; background: var(--ink); border-radius: 2px; }
+
+@media (max-width: 760px) {
+  html, body { overflow-x: hidden; }
+  .app { flex-direction: column; }
+  .mobilebar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
+  .mobilebar .logo { padding: 0; }
+  .side { position: fixed; top: 0; bottom: 0; inset-inline-start: 0; width: min(300px, 86vw); z-index: 50; transform: translateX(-105%); transition: transform 0.2s ease; box-shadow: 0 0 40px rgba(0,0,0,0.18); }
+  [dir=rtl] .side { transform: translateX(105%); }
+  .menu-open .side { transform: none; }
+  .menu-open .scrim { display: block; position: fixed; inset: 0; background: rgba(20, 21, 26, 0.4); z-index: 40; }
+  .page { padding: 20px 16px; }
+  .thread { padding: 18px 14px; }
+  .top { padding: 12px 14px; position: static; }
+  .composer-wrap { padding: 10px 12px 14px; }
+  .bubble { max-width: 90%; }
+  .sizes { grid-template-columns: repeat(2, 1fr); }
+  .frames { grid-template-columns: repeat(3, 1fr) !important; gap: 8px; }
+  .modal { padding: 10px; }
+  .modal-box { flex-direction: column; overflow-y: auto; }
+  .modal-box .big { height: auto; width: min(100%, 300px); align-self: center; }
+  .card { padding: 14px; }
+  table { font-size: 13px; }
+  .card:has(> table) { overflow-x: auto; }
+  .voicegrid, .productgrid { grid-template-columns: repeat(2, 1fr); }
+}

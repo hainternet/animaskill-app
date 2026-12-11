@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { go, BrandMark } from './App.jsx';
 import { usd } from './VideoView.jsx';
-import { t, tServer } from './i18n.js';
+import { t, tServer, brandLabel } from './i18n.js';
 
 const KIND = { script: 'Script', voiceover: 'Voiceover takes', frames: 'Storyboard frames' };
 const ago = (iso) => {
@@ -25,7 +25,7 @@ export function Queue({ queue }) {
               {queue.map((q) => (
                 <tr key={q.item_id}>
                   <td style={{ fontWeight: 600 }}>{q.video.title}</td>
-                  <td>{q.brand.name}</td>
+                  <td>{brandLabel(q.brand)}</td>
                   <td>{t(KIND[q.kind])}</td>
                   <td className="small">{ago(q.created_at)}</td>
                   <td style={{ textAlign: 'end' }}><button className="btn sm" onClick={() => go(`/video/${q.video.id}`)}>{t('Review')}</button></td>
@@ -66,10 +66,11 @@ export function Brands({ brands, onChange }) {
   if (editing) {
     return (
       <div className="page">
-        <h1 className="display" style={{ margin: 0, fontSize: 28 }}>{editing.id ? editing.name : t('New brand')}</h1>
+        <h1 className="display" style={{ margin: 0, fontSize: 28 }}>{editing.id ? brandLabel(editing) : t('New brand')}</h1>
         <div className="card">
           <div className="row">
             <label className="field">{t('Name')}<input {...f('name')} /></label>
+            <label className="field">{t('Name in Hebrew')}<input {...f('name_he')} dir="rtl" placeholder={t('Optional')} /></label>
             <label className="field" style={{ maxWidth: 120 }}>{t('Letter')}<input {...f('initial')} maxLength={2} /></label>
             <label className="field" style={{ maxWidth: 140 }}>{t('Tile colour')}<input type="color" {...f('color')} style={{ height: 44, padding: 4 }} /></label>
             <label className="field" style={{ maxWidth: 140 }}>{t('Letter colour')}<input type="color" {...f('accent')} style={{ height: 44, padding: 4 }} /></label>
@@ -82,6 +83,9 @@ export function Brands({ brands, onChange }) {
           <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14 }}>
             <input type="checkbox" checked={!!editing.review_required} onChange={(e) => setEditing({ ...editing, review_required: e.target.checked })} />
             {t('Check this brand’s drafts before the customer sees them (off = fully self-serve)')}
+          </label>
+          <label className="field">{t('Example on the new-video page (a typical script or brief for this brand)')}
+            <textarea rows={2} {...f('example_brief')} dir="auto" placeholder={t('Optional')} />
           </label>
           <label className="field">{t('Website (product photos, names and prices are pulled from it)')}
             <input value={editing.site_url || ''} placeholder="https://www.example.co.il" onChange={(e) => setEditing({ ...editing, site_url: e.target.value })} />
@@ -120,15 +124,15 @@ export function Brands({ brands, onChange }) {
       </div>
       <div className="card" style={{ padding: 8 }}>
         <table>
-          <thead><tr><th>{t('Brand')}</th><th>{t('This month')}</th><th>{t('Rounds / step')}</th><th>{t('Credits')}</th><th>{t('Skill')}</th><th /></tr></thead>
+          <thead><tr><th>{t('Brand')}</th><th>{t('This month')}</th><th>{t('Rounds / step')}</th><th>{t('Credits')}</th><th>{t('Brand style')}</th><th /></tr></thead>
           <tbody>
             {brands.map((b) => (
               <tr key={b.id}>
-                <td><span className="brandtile" style={{ background: 'none', padding: 0 }}><BrandMark brand={b} size={28} /><strong>{b.name}</strong></span></td>
+                <td><span className="brandtile" style={{ background: 'none', padding: 0 }}><BrandMark brand={b} size={28} /><strong>{brandLabel(b)}</strong></span></td>
                 <td>{t('{used} of {plan}', { used: b.used, plan: b.plan_videos })}</td>
                 <td>{b.included_rounds}</td>
                 <td>{b.credits}</td>
-                <td className="small">{b.skill_md ? t('{n}k chars', { n: Math.round(b.skill_md.length / 1000) }) : t('missing')}{b.voice_id ? ` · ${t('voice set')}` : ''}</td>
+                <td className="small">{b.skill_md ? t('Ready') : t('missing')}{b.voice_id ? ` · ${t('voice set')}` : ''}</td>
                 <td style={{ textAlign: 'end' }}><button className="btn ghost sm" onClick={() => setEditing(b)}>{t('Edit')}</button></td>
               </tr>
             ))}
@@ -151,14 +155,14 @@ export function Members({ brands }) {
       <p className="small" style={{ margin: 0 }}>{t('Add a customer’s email here, then they can log in with a link sent to that address.')}</p>
       <div className="card">
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="field">{t('Email')}<input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+          <label className="field">{t('Email')}<input type="email" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
           <label className="field" style={{ maxWidth: 160 }}>{t('Role')}
             <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="customer">{t('Customer')}</option><option value="admin">{t('Admin')}</option></select>
           </label>
           {form.role === 'customer' && (
             <label className="field">{t('Brand')}
               <select value={form.brand_id} onChange={(e) => setForm({ ...form, brand_id: e.target.value })}>
-                <option value="">{t('Choose…')}</option>{brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                <option value="">{t('Choose…')}</option>{brands.map((b) => <option key={b.id} value={b.id}>{brandLabel(b)}</option>)}
               </select>
             </label>
           )}
@@ -173,7 +177,7 @@ export function Members({ brands }) {
       <div className="card" style={{ padding: 8 }}>
         <table>
           <thead><tr><th>{t('Email')}</th><th>{t('Role')}</th><th>{t('Brand')}</th></tr></thead>
-          <tbody>{members.map((m) => <tr key={m.email}><td>{m.email}</td><td>{t(m.role === 'admin' ? 'Admin' : 'Customer')}</td><td>{brands.find((b) => b.id === m.brand_id)?.name || '-'}</td></tr>)}</tbody>
+          <tbody>{members.map((m) => <tr key={m.email}><td><bdi dir="ltr">{m.email}</bdi></td><td>{t(m.role === 'admin' ? 'Admin' : 'Customer')}</td><td>{brandLabel(brands.find((b) => b.id === m.brand_id)) || '-'}</td></tr>)}</tbody>
         </table>
       </div>
     </div>
@@ -243,7 +247,7 @@ export function Costs() {
       </div>
       <div className="card" style={{ padding: 8 }}>
         <table>
-          <thead><tr><th>{t('Video')}</th><th>{t('Brand')}</th><th>{t('Changes')}</th><th>Claude</th><th>{t('Voice')}</th><th>{t('Render')}</th><th>{t('Total')}</th></tr></thead>
+          <thead><tr><th>{t('Video')}</th><th>{t('Brand')}</th><th>{t('Changes')}</th><th style={{ textTransform: 'none' }}>Claude</th><th>{t('Voice')}</th><th>{t('Render')}</th><th>{t('Total')}</th></tr></thead>
           <tbody>
             {data.rows.length === 0 && <tr><td colSpan={7} className="small">{t('No videos yet.')}</td></tr>}
             {data.rows.map((r) => (
@@ -255,7 +259,11 @@ export function Costs() {
           </tbody>
         </table>
       </div>
-      <span className="tiny">{t('Prices used: Claude ${input} / ${output} per million tokens in / out (cache reads ${cache}), voice ${voice} per 1,000 characters. To change them, set CLAUDE_PRICE_INPUT, CLAUDE_PRICE_OUTPUT and ELEVENLABS_PRICE_PER_1K in the app settings. Demo output (no API keys) costs nothing and isn’t counted.', { input: p.input, output: p.output, cache: p.cacheRead, voice: p.voicePer1k })}</span>
+      <span className="tiny">{t('Prices used: Claude ${input} / ${output} per million tokens in / out (cache reads ${cache}), voice ${voice} per 1,000 characters. Demo output (no API keys) costs nothing and isn’t counted.', { input: p.input, output: p.output, cache: p.cacheRead, voice: p.voicePer1k })}</span>
+      <details className="tiny"><summary style={{ cursor: 'pointer' }}>{t('How to change the prices')}</summary>
+        <span dir="ltr" style={{ display: 'block', marginTop: 6 }}>CLAUDE_PRICE_INPUT, CLAUDE_PRICE_OUTPUT, ELEVENLABS_PRICE_PER_1K</span>
+        {t('Set these in the app settings.')}
+      </details>
     </div>
   );
 }

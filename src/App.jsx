@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { api, loadConfig, getConfig, sendMagicLink, onAuthChange, logout, devLogin } from './api.js';
 import VideoView, { NewVideo } from './VideoView.jsx';
-import { t, tServer, getLang, setLang } from './i18n.js';
+import { t, tServer, getLang, setLang, brandLabel } from './i18n.js';
 import { Queue, Brands, Members, Costs } from './Admin.jsx';
 
 export function Logo() {
@@ -131,6 +131,7 @@ function Shell({ me, refreshMe, onLogout }) {
     return () => clearInterval(t);
   }, [refresh]);
 
+  const [menuOpen, setMenuOpen] = useState(false);
   const [, section, id] = route.split('/');
   let page;
   if (section === 'video' && id) page = <VideoView key={id} id={id} isAdmin={isAdmin} onChange={refresh} />;
@@ -142,18 +143,22 @@ function Shell({ me, refreshMe, onLogout }) {
   else if (videos[0]) page = <VideoView key={videos[0].id} id={videos[0].id} isAdmin={false} onChange={refresh} />;
   else page = <NewVideo isAdmin={false} brands={[]} me={me} onCreated={(v) => { refresh(); go(`/video/${v.video.id}`); }} />;
 
-  const brandName = (bid) => brands.find((b) => b.id === bid)?.name || '';
+  const brandName = (bid) => brandLabel(brands.find((b) => b.id === bid));
 
   return (
-    <div className="app">
-      <aside className="side">
+    <div className={`app ${menuOpen ? 'menu-open' : ''}`}>
+      <header className="mobilebar">
+        <button className="menubtn" aria-label={t('Menu')} onClick={() => setMenuOpen(true)}><span /><span /><span /></button>
+        <Logo />
+      </header>
+      <div className="scrim" onClick={() => setMenuOpen(false)} />
+      <aside className="side" onClick={(e) => { if (e.target.closest('button')) setMenuOpen(false); }}>
         <Logo />
         {!isAdmin && me.brand && (
           <div className="brandtile">
             <BrandMark brand={me.brand} />
             <div className="meta">
-              <span style={{ fontWeight: 600 }}>{me.brand.name}</span>
-              <span className="small">{t('Brand style: {name} motion', { name: me.brand.name.split(' ')[0] })}</span>
+              <span style={{ fontWeight: 600 }}>{brandLabel(me.brand)}</span>
             </div>
           </div>
         )}
@@ -179,7 +184,7 @@ function Shell({ me, refreshMe, onLogout }) {
             return (
               <button key={v.id} className={`navitem ${active ? 'active' : ''}`} onClick={() => go(`/video/${v.id}`)}>
                 <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {v.title}
+                  <bdi>{v.title}</bdi>
                   {isAdmin && <span className="tiny" style={{ display: 'block', fontWeight: 400 }}>{brandName(v.brand_id)}</span>}
                 </span>
                 <span className={`st st-${v.status.replace(/\s+/g, '-').toLowerCase()}`}>{tServer(v.status)}</span>
@@ -192,13 +197,21 @@ function Shell({ me, refreshMe, onLogout }) {
           {!isAdmin && me.brand ? (
             <>
               <span style={{ fontSize: 14, fontWeight: 600 }}>{t('This month')}</span>
-              <div className="bar"><div style={{ width: `${Math.min(100, (me.brand.used / me.brand.plan_videos) * 100)}%` }} /></div>
-              <span className="small" style={{ color: 'var(--ink2)' }}>
-                {t('{used} of {plan} videos used', { used: me.brand.used, plan: me.brand.plan_videos })} · {t(me.brand.credits === 1 ? '{n} extra credit' : '{n} extra credits', { n: me.brand.credits })}
+              <span style={{ fontSize: 14 }}>
+                {(() => {
+                  const left = Math.max(0, me.brand.plan_videos - me.brand.used);
+                  return left === 0 ? t('No videos left this month') : t(left === 1 ? '1 video left' : '{n} videos left', { n: left });
+                })()}
+                <span className="small"> {t('of {plan}', { plan: me.brand.plan_videos })}</span>
               </span>
+              <div className="bar" title={t('{used} of {plan} videos used', { used: me.brand.used, plan: me.brand.plan_videos })}><div style={{ width: `${Math.min(100, (me.brand.used / me.brand.plan_videos) * 100)}%` }} /></div>
+              {me.brand.credits > 0 && <span className="small">{t(me.brand.credits === 1 ? '+1 extra credit' : '+{n} extra credits', { n: me.brand.credits })}</span>}
             </>
           ) : (
-            <span className="small">{me.email} · {t('admin')}{getConfig().mode === 'mock' ? ` · ${t('demo mode')}` : ''}</span>
+            <span className="small" style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+              <bdi dir="ltr" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{me.email}</bdi>
+              <span>{t('admin')}{getConfig().mode === 'mock' ? ` · ${t('demo mode')}` : ''}</span>
+            </span>
           )}
           <span style={{ display: 'flex', gap: 14 }}><button className="linkbtn" onClick={onLogout}>{t('Log out')}</button><LangSwitch /></span>
         </div>

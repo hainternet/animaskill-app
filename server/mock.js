@@ -12,6 +12,8 @@ export function seedMock(memory, env) {
   const orens = {
     id: 'b-orens',
     name: 'Orens College',
+    name_he: 'מכללת אורנ׳ס',
+    example_brief: 'קורס מנהל עבודה במכללת אורנ׳ס. 3 שנים בשלד אצל קבלן רשום? …',
     initial: 'א',
     color: '#16193E',
     accent: '#F57F20',
@@ -31,6 +33,8 @@ export function seedMock(memory, env) {
   const paz = {
     id: 'b-paz',
     name: 'Paz Sport',
+    name_he: 'פז ספורט',
+    example_brief: 'מבצע סוף עונה בפז ספורט: 30% הנחה על כל החנות, עד יום שישי …',
     initial: 'פ',
     color: '#000000',
     accent: '#D93A1E',
