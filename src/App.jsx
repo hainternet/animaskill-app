@@ -5,16 +5,15 @@ import { t, tServer, getLang, setLang, brandLabel } from './i18n.js';
 import { Queue, Brands, Members, Costs } from './Admin.jsx';
 
 export function Logo() {
+  // Mubbo: an ease-in-out curve on a blue tile (the simplified small-size version) next to the Sora wordmark.
+  // Always left to right, also in the Hebrew interface.
   return (
-    <div className="logo">
-      <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true" style={{ color: '#2E4BFF', flex: 'none' }}>
-        <rect x="24" y="5" width="35" height="26" rx="10" fill="none" stroke="currentColor" strokeWidth="4" />
-        <path d="M48 31 L52 38 L42 31" fill="none" stroke="currentColor" strokeWidth="4" strokeLinejoin="round" />
-        <rect x="5" y="21" width="40" height="30" rx="11" fill="currentColor" />
-        <path d="M12 49 L10 59 L22 50 Z" fill="currentColor" />
-        <path d="M20 29 L33 36 L20 43 Z" fill="#fff" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+    <div className="logo" dir="ltr">
+      <svg width="30" height="30" viewBox="0 0 120 120" aria-hidden="true" style={{ flex: 'none' }}>
+        <rect width="120" height="120" rx="28" fill="#2E4BFF" />
+        <path d="M24 92 C60 92 60 28 96 28" fill="none" stroke="#fff" strokeWidth="13" strokeLinecap="round" />
       </svg>
-      <span>Anima<span style={{ fontWeight: 400 }}>skill</span></span>
+      <span>Mubbo</span>
     </div>
   );
 }
@@ -81,7 +80,7 @@ function Login({ config, err, onDone }) {
             <p className="small" style={{ margin: 0 }}>{t('Local demo mode: no real accounts. Pick who to be.')}</p>
             <button className="btn dark block" onClick={() => { devLogin('customer'); onDone(); }}>{t('Orens College (customer)')}</button>
             <button className="btn dark block" onClick={() => { devLogin('paz'); onDone(); }}>{t('Paz Sport (customer)')}</button>
-            <button className="btn ghost block" onClick={() => { devLogin('admin'); onDone(); }}>{t('Animaskill designer (admin)')}</button>
+            <button className="btn ghost block" onClick={() => { devLogin('admin'); onDone(); }}>{t('Mubbo designer (admin)')}</button>
           </>
         ) : sent ? (
           <p style={{ margin: 0, lineHeight: 1.6 }}>{t('We sent a login link to {email}. Open it on this device.', { email })}</p>

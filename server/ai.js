@@ -69,7 +69,7 @@ export function extractJson(text) {
   return null;
 }
 
-const brandSystem = (brand, task) => `You are the motion studio assistant for Animaskill, working for the brand "${brand.name}".
+const brandSystem = (brand, task) => `You are the motion studio assistant for Mubbo, working for the brand "${brand.name}".
 Follow this brand's motion skill. It was written for the studio's After Effects workflow; use its brand layer
 (voice, claims rules, colours, type, motifs, layout, safe zones, frame rules) and ignore tool-specific steps.
 

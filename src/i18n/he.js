@@ -6,7 +6,7 @@ export default {
   'Local demo mode: no real accounts. Pick who to be.': 'מצב הדגמה מקומי: אין חשבונות אמיתיים. בחרו בתור מי להיכנס.',
   'Orens College (customer)': 'מכללת אורנ׳ס (לקוח)',
   'Paz Sport (customer)': 'פז ספורט (לקוח)',
-  'Animaskill designer (admin)': 'מעצב/ת באנימסקיל (ניהול)',
+  'Mubbo designer (admin)': 'מעצב/ת ב-Mubbo (ניהול)',
   'We sent a login link to {email}. Open it on this device.': 'שלחנו קישור כניסה אל {email}. פתחו אותו במכשיר הזה.',
   'Work email': 'אימייל בעבודה',
   'Email me a login link': 'שלחו לי קישור כניסה',
@@ -340,7 +340,7 @@ export default {
 
   // ---------- Server messages ----------
   'Please log in.': 'צריך להתחבר.',
-  "{n} isn't set up for Animaskill yet.": 'הכתובת {n} עדיין לא מוגדרת באנימסקיל.',
+  "{n} isn't set up for Mubbo yet.": 'הכתובת {n} עדיין לא מוגדרת ב-Mubbo.',
   'Choose a brand.': 'בחרו מותג.',
   'Write a brief or paste a script.': 'כתבו תיאור או הדביקו תסריט.',
   'All videos in this month’s plan are used.': 'כל הסרטונים במסלול של החודש נוצלו.',

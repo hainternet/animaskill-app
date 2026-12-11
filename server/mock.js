@@ -3,7 +3,7 @@
 import { SKILLS } from './skills.generated.js';
 
 export const DEV_USERS = {
-  admin: 'admin@animaskill.dev',
+  admin: 'admin@mubbo.dev',
   customer: 'orens@example.com',
   paz: 'paz@example.com',
 };

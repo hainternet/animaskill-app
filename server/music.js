@@ -12,7 +12,7 @@ export class MusicError extends Error {
 const ALLOWED = new Set(['cc0', 'pdm', 'by']);
 
 const headers = (env) => ({
-  'User-Agent': 'Animaskill/0.1 (video studio; music search)',
+  'User-Agent': 'Mubbo/0.1 (video studio; music search)',
   ...(env.OPENVERSE_TOKEN ? { Authorization: `Bearer ${env.OPENVERSE_TOKEN}` } : {}),
 });
 

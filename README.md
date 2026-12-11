@@ -1,6 +1,6 @@
-# Animaskill app (POC)
+# Mubbo app (POC)
 
-The customer workspace for Animaskill: a customer pastes a script or brief, and the video moves through
+The customer workspace for Mubbo: a customer pastes a script or brief, and the video moves through
 **script → voiceover → frames → animation**, then the final MP4. The AI makes each step from the brand's motion skill,
 and the customer approves it or asks for changes, on their own.
 

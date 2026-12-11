@@ -1,4 +1,4 @@
-// The Animaskill API. Every request goes through handle().
+// The Mubbo API. Every request goes through handle().
 //
 // The flow for one video: script -> voiceover -> frames -> animation (manual) -> done.
 // At each AI stage the output goes straight to the customer, who approves it or asks for changes.
@@ -87,7 +87,7 @@ async function route(request, env) {
 
   const user = await currentUser(request, env, db);
   if (!user) throw new HttpError(401, 'Please log in.');
-  if (user.role === 'none') throw new HttpError(403, `${user.email} isn't set up for Animaskill yet.`);
+  if (user.role === 'none') throw new HttpError(403, `${user.email} isn't set up for Mubbo yet.`);
   const isAdmin = user.role === 'admin';
   const body = method === 'GET' ? {} : await request.json().catch(() => ({}));
   const seg = path.split('/').filter(Boolean);
