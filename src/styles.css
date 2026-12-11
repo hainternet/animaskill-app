@@ -183,7 +183,8 @@ html[lang=he] .display, html[lang=he] .logo { font-family: 'Rubik', 'Noto Sans H
   .frames { grid-template-columns: repeat(3, 1fr) !important; gap: 8px; }
   .modal { padding: 10px; }
   .modal-box { flex-direction: column; overflow-y: auto; }
-  .modal-box .big { height: auto; width: min(100%, 300px); align-self: center; }
+  .modal-box .big { height: auto; width: min(100%, 300px); max-width: none; align-self: center; }
+  .modal-side { min-width: 0; }
   .card { padding: 14px; }
   table { font-size: 13px; }
   .card:has(> table) { overflow-x: auto; }
