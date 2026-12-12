@@ -52,6 +52,8 @@ async function route(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, '');
   const method = request.method;
+  // Accept the Supabase address with or without a pasted /rest/v1/ (or /auth/v1/) ending.
+  if (env.SUPABASE_URL) env = { ...env, SUPABASE_URL: env.SUPABASE_URL.trim().replace(/\/(rest|auth)\/v1\/?$/, '').replace(/\/+$/, '') };
   const db = makeDb(env);
   env = { ...env, __origin: url.origin };
   costEnv = env;
