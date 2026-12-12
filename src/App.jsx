@@ -5,13 +5,16 @@ import { t, tServer, getLang, setLang, brandLabel } from './i18n.js';
 import { Queue, Brands, Members, Costs } from './Admin.jsx';
 
 export function Logo() {
-  // Mubbo: an ease-in-out curve on a blue tile (the simplified small-size version) next to the Sora wordmark.
+  // Mubbo: an ease-in-out curve with its two handles on a blue tile (36px; the favicon keeps the simple curve), next to the Sora wordmark.
   // Always left to right, also in the Hebrew interface.
   return (
     <div className="logo" dir="ltr">
-      <svg width="30" height="30" viewBox="0 0 120 120" aria-hidden="true" style={{ flex: 'none' }}>
+      <svg width="36" height="36" viewBox="0 0 120 120" aria-hidden="true" style={{ flex: 'none' }}>
         <rect width="120" height="120" rx="28" fill="#2E4BFF" />
-        <path d="M24 92 C60 92 60 28 96 28" fill="none" stroke="#fff" strokeWidth="13" strokeLinecap="round" />
+        <path d="M26 92 L60 92 M94 28 L60 28" stroke="#fff" strokeOpacity="0.55" strokeWidth="3" strokeLinecap="round" fill="none" />
+        <path d="M26 92 C60 92 60 28 94 28" fill="none" stroke="#fff" strokeWidth="8" strokeLinecap="round" />
+        <circle cx="60" cy="92" r="6" fill="#fff" />
+        <circle cx="60" cy="28" r="6" fill="#fff" />
       </svg>
       <span>Mubbo</span>
     </div>
