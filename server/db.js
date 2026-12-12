@@ -19,9 +19,11 @@ export function makeDb(env) {
 // ---------- Supabase ----------
 function supabaseDb(env) {
   const base = env.SUPABASE_URL.replace(/\/$/, '');
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  // New-style secret keys (sb_secret_…) go only in the apikey header; old JWT keys also go as Bearer.
   const headers = {
-    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    apikey: key,
+    ...(key.startsWith('sb_') ? {} : { Authorization: `Bearer ${key}` }),
     'Content-Type': 'application/json',
   };
   const qs = (filters) =>
@@ -65,7 +67,7 @@ function supabaseDb(env) {
     async putFile(bucket, path, bytes, contentType) {
       const res = await fetch(`${base}/storage/v1/object/${bucket}/${path}`, {
         method: 'POST',
-        headers: { apikey: headers.apikey, Authorization: headers.Authorization, 'Content-Type': contentType, 'x-upsert': 'true' },
+        headers: { apikey: headers.apikey, ...(headers.Authorization ? { Authorization: headers.Authorization } : {}), 'Content-Type': contentType, 'x-upsert': 'true' },
         body: bytes,
       });
       if (!res.ok) throw new Error(`Storage upload: ${res.status} ${await res.text()}`);
