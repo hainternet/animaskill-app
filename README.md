@@ -45,21 +45,20 @@ To use the real AI locally, copy `.dev.vars.example` to `.dev.vars` and add `ANT
 
 ## Set it up for real (Supabase + Cloudflare)
 
-1. **Supabase**: create a project. In the SQL editor, run `supabase/migrations/001_init.sql`, then `002_self_serve.sql` through `006_video_format.sql`, in order.
-   Under Authentication → URL configuration, set the site URL to your Pages address.
-2. **Add yourself and the first brand** (SQL editor):
-   ```sql
-   insert into members (email, role) values ('you@example.com', 'admin');
-   ```
-   Then log in and use **Brands** to add the brand (paste its SKILL.md and ElevenLabs voice ID) and
-   **People** to add the customer's email.
-3. **Cloudflare Pages**: create a project named `animaskill-app` connected to this repo,
+1. **Supabase**: create a project. Open `supabase/setup.sql`, replace `YOUR_EMAIL_HERE` at the bottom with your
+   email, then paste the whole file into the SQL editor and run it once. It runs every migration (001–010), adds
+   Orens College and Paz Sport, and makes you admin. (`node scripts/make-setup-sql.mjs` rebuilds it after a new migration.)
+   Under Authentication → URL configuration, set the site URL to `https://app.mubbo.io`.
+2. **Cloudflare Pages**: create a project named `mubbo-app` connected to this repo, framework preset none,
    build command `npm run build`, output folder `dist`. Add these environment variables (as secrets):
    `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ANTHROPIC_API_KEY`, `ELEVENLABS_API_KEY`,
    and optionally `CLAUDE_MODEL` (default `claude-sonnet-5-5`) and `ELEVENLABS_MODEL` (default `eleven_v4`).
-
+   Under Custom domains, add `app.mubbo.io`.
+3. **People**: log in as admin and use **People** to add each customer's email and brand.
 4. **Rendering**: follow `render/LAMBDA.md` to set up Remotion on AWS and add the `REMOTION_*` variables.
-5. **Each brand** needs its logo, design tokens and voice ID under Brands, plus a music library of tracks licensed for commercial client work. Each video picks its track at the animation step.
+   Background removal for product photos is optional: run the cut-out server and set `CUTOUT_URL`.
+5. **Each brand** needs its logo, design tokens and voice under Brands, plus a music library of tracks licensed for
+   commercial client work. Each video picks its track at the animation step.
 
 ## How it's built
 
